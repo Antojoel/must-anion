@@ -14,17 +14,20 @@ as a person talking (echo median 0.04, max 0.16; quiet room 0.005; playback medi
 - **Speaker mode** (`--speaker-mode auto|on|off`, auto = on for built-in/laptop speakers, off for
   headphones/headsets) adds two cross-platform layers, no macOS-only code:
   1. **Echo guard:** while playing, a mic frame may start an utterance only if it is louder than
-     `ratio x coupling x recent playback + floor`; the coupling is learned while playing.
-     `ratio` = 3 (`REDWATER_ECHO_RATIO`): replaying a recording of pure echo, ratio 2 let 8 echo
-     frames in a row through (a false barge-in; 4 start one), ratio 3 at most 2.
-  2. **Own-voice filter:** a transcript heard while or just after playing that mostly repeats
-     what Red Water said (close words count: "fried" for "Friday") is dropped and shown as
-     "ignored my own voice". Typed lines are never filtered.
+     `ratio x coupling x recent playback + floor`. The coupling is the 90th percentile of the
+     echo/playback ratio over the last ~150 echo frames (~5 s); an average failed (it follows
+     the quiet gaps between words and lets echo peaks through). It does not learn from runs that
+     look like a person just under the threshold (1.1x..ratio x). `ratio` = 1.5
+     (`REDWATER_ECHO_RATIO`): replaying a recording of pure echo, 1.2 gave a run of 4 echo frames
+     (a false barge-in; 4 start one), 1.5 at most 1, 2.0 none.
+  2. **Own-voice filter:** an utterance that STARTED while Red Water was playing (+ tail) and
+     repeats, in order, a stretch of what it just said is its echo and is dropped ("ignored my
+     own voice"), **even if it looks like a call or a "go ahead"**: an echoed "Shall I go
+     ahead?" must never approve its own proposal (invariant 3). All words but one must match;
+     1-2 word utterances must repeat exactly ("Done." yes, "Wait!" vs "what" no); close words
+     ("fried" for "Friday") count from 3 words up. Utterances that start after playback (a
+     person's answer) and typed lines are never filtered.
 - Startup prints `Speaker · Mic · speaker mode`; `--mic` / `--speaker` choose devices by name.
-- **Never filtered** (review P19): typed lines, anything that calls Red Water or approves /
-  rejects / undoes, and any utterance that started after playback ended (a person's answer).
-  The guard learns the echo level slowly upwards and fast downwards, and not from runs that look
-  like a person just under the threshold, so barge-in does not get harder during a meeting.
 - **Raspberry Pi:** auto only recognises laptop/built-in speakers. The Pi's jack is called
   "bcm2835 Headphones" and USB speakers "USB Audio Device", so on a Pi with a loudspeaker pass
   `--speaker-mode on` (or `REDWATER_SPEAKER_MODE=on`).
@@ -35,7 +38,7 @@ as a person talking (echo median 0.04, max 0.16; quiet room 0.005; playback medi
 ## Consequences
 - Live (lead, laptop speakers): replies finish without self-interruption, the own "Done." is not
   heard, and "Wait what?" at normal voice stopped it.
-- A person must talk clearly over Red Water (roughly 3x its echo). With headphones nothing
+- A person must talk clearly over Red Water (about 1.5x its loudest recent echo). With headphones nothing
   changes.
 - **Measured limit (lead's calibration recording):** on MacBook speakers a normal "Wait" is as
   loud in the mic as Red Water's echo at that moment (0.15-0.17 vs 0.13-0.16). Loudness cannot

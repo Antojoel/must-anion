@@ -40,7 +40,6 @@ from redwater.core import (
     SummaryRequested,
     Undo,
     strip_wake,
-    voice_decision,
 )
 from redwater.interfaces import LLM, TTS
 from redwater.tools import MockTaskTool
@@ -276,9 +275,10 @@ class App:
             isinstance(event, Heard)
             and event.ended_at is not None  # spoken, not typed
             and self.echo is not None
-            # A call or an approve / reject / undo is never filtered (review P19 #1).
-            and strip_wake(event.text) is None
-            and voice_decision(event.text) is None
+            # Only utterances that STARTED while Red Water played can be its echo; those are
+            # filtered even if they look like a call or a "go ahead": an echoed "Shall I go
+            # ahead?" must never approve its own proposal (review P19 round 3, B). A person's
+            # answer starts after playback and is never filtered.
             and self.echo.is_own_voice(event.text, self._started_while_playing(event.ended_at))
         ):
             self.show(f"   🔇 ignored my own voice: {event.text}")

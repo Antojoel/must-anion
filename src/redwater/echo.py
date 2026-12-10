@@ -17,6 +17,7 @@ With headphones neither layer is needed, and speaker mode is off (`--speaker-mod
 from __future__ import annotations
 
 import difflib
+import math
 import os
 import re
 import threading
@@ -106,7 +107,8 @@ class EchoGuard:
             self.echo_frames += 1
             # Several frames in a row well above the expected echo are probably a person just
             # under the threshold: don't learn from them (review P19 #2).
-            self._suspect_run = self._suspect_run + 1 if mic > 1.5 * expected else 0
+            # (Above ratio x expected it already passed; 1.1x..ratio x is the suspect band.)
+            self._suspect_run = self._suspect_run + 1 if mic > 1.1 * expected else 0
             if play > 1e-4 and self._suspect_run < 3:
                 self._ratios.append(mic / play)
                 if len(self._ratios) >= 10:
@@ -148,7 +150,9 @@ def _same(a: str, b: str) -> bool:
 
 def _in_order(heard: list[str], said: list[str], share: float) -> bool:
     """Do at least `share` of the heard words match a contiguous stretch of `said`, in order?"""
-    need = max(1, round(share * len(heard)))
+    # All but at most one word must match (review P19: "No, book the hall." during "...book the
+    # room..." is a person correcting it, not an echo).
+    need = max(math.ceil(share * len(heard)), len(heard) - 1, 1)
     # Close words ('fried' for 'Friday') only for 3+ words: a short "Wait!" must not match
     # "what" (live test 2026-12-10); a short echo like "Done." still matches exactly.
     same = _same if len(heard) >= 3 else str.__eq__

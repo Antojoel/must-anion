@@ -180,16 +180,38 @@ def test_a_person_answering_after_playback_is_never_dropped(answer) -> None:
     assert _queued(app) == [answer]
 
 
-@pytest.mark.parametrize("answer", ["Go ahead.", "Red Water, stop", "Undo that."])
-def test_calls_and_decisions_are_never_dropped_even_if_started_during_playback(answer) -> None:
+@pytest.mark.parametrize("echo", ["Go ahead.", "Shall I go ahead?", "Red Water, how can I help?"])
+def test_an_echo_that_looks_like_a_call_or_a_yes_is_still_dropped(echo) -> None:
     import time
 
     app, tts, guard, t = _speaker_app()
-    guard.note_said("Shall I go ahead? Red Water stopped. Undo that.")
+    guard.note_said(f"Create task 'Book the room'. {echo} Shall I go ahead?")
     guard.note_playback(playback(0.3))
+    app.submit(SpeechStarted("room"))  # started during playback: could be the echo
+    app.submit(Heard("room", echo, ended_at=time.monotonic()))
+    assert _queued(app) == []
+
+
+def test_an_echoed_go_ahead_never_approves_its_own_proposal() -> None:
+    import time
+
+    app, tts, guard, t = _speaker_app()
+    app.step(Heard("you", "Red Water, add a task to book the room."))
+    assert [a.status for a in app.assistant.actions.values()] == ["pending"]
+    guard.note_playback(playback(0.3))  # it is saying "... Shall I go ahead?"
     app.submit(SpeechStarted("room"))
-    app.submit(Heard("room", answer, ended_at=time.monotonic()))
-    assert _queued(app) == [answer]
+    app.submit(Heard("room", "Shall I go ahead?", ended_at=time.monotonic()))
+    app.submit(Heard("room", "Go ahead.", ended_at=time.monotonic()))
+    app.drain()
+    assert [a.status for a in app.assistant.actions.values()] == ["pending"]
+
+
+@pytest.mark.parametrize("correction", ["No, book the hall.", "Book the hall instead."])
+def test_a_person_correcting_it_during_playback_is_kept(correction) -> None:
+    g = EchoGuard(clock=Clock())
+    g.note_said("Create task 'Book the room'. Shall I go ahead?")
+    g.note_playback(playback(0.3))
+    assert not g.is_own_voice(correction)
 
 
 def test_words_out_of_order_are_not_an_echo() -> None:
@@ -208,13 +230,13 @@ def test_a_person_just_under_the_threshold_does_not_raise_it() -> None:
         g.allows(tone(0.03))
         clock.t += 0.032
     before = g.coupling
-    for _ in range(31):  # a person at ~2.8x the echo for 1 s
+    for _ in range(31):  # a person just under the threshold (~1.4x the echo) for 1 s
         g.note_playback(playback(0.3))
-        g.allows(tone(0.085))
+        g.allows(tone(0.042))
         clock.t += 0.032
     assert g.coupling <= before * 1.15
     g.note_playback(playback(0.3))
-    assert g.allows(tone(0.12))  # 4x: still gets through
+    assert g.allows(tone(0.07))  # ~2.3x: still gets through afterwards
 
 
 def test_speaker_mode_end_to_end_echo_never_stops_it_a_person_does() -> None:
