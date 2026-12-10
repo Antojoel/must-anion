@@ -1,8 +1,8 @@
 """`LLM` adapter for the Gemini API (ADR 0006), with persona routing.
 
 The model can only *propose* an action: this module has no access to tools. Execution stays in
-`core.Assistant`, behind human approval. Sentences claiming an action is done are removed from
-every reply, a proposal is accepted only if the request asked for a task, and the sentence
+`core.Assistant`, behind human approval. Sentences claiming or promising an action are removed
+from every reply, a proposal is accepted only if the request asked for a task, and the sentence
 announcing it is written here (see `speech_guard`).
 
 `respond` never raises. Errors, unusable output and timeouts become a short spoken fallback.
@@ -28,7 +28,12 @@ from google.genai import types
 
 from redwater.interfaces import ActionProposal, Clock, Reply
 from redwater.personas import Persona, route
-from redwater.speech_guard import asks_for_task, drop_completion_claims
+from redwater.speech_guard import (
+    asks_for_task,
+    drop_completion_claims,
+    drop_offers,
+    is_note_request,
+)
 
 log = logging.getLogger(__name__)
 
@@ -43,6 +48,8 @@ RETRY_DELAY_S = 0.4  # one retry when the service is busy (503 / 429), seen live
 TIMEOUT_TEXT = "Sorry, that took too long. Please ask me again."
 ERROR_TEXT = "Sorry, I couldn't get an answer just now."
 NOT_DONE_TEXT = "I can't create that right now."  # the model only claimed to have acted
+NOTED_TEXT = "That's in the meeting transcript."  # same, but only a note was asked for
+NO_ANSWER_TEXT = "Sorry, I don't have an answer to that."  # same, but no task was asked for
 
 RESPONSE_SCHEMA: dict[str, Any] = {
     "type": "object",
@@ -202,7 +209,12 @@ def _parse(text: str | None, request: str, persona: Persona) -> Reply:
         raise ValueError("model output has nothing to say")
     kept = drop_completion_claims(spoken)
     if not title:
-        return Reply(kept or NOT_DONE_TEXT, persona=persona.name)
+        if is_note_request(request):
+            fallback = NOTED_TEXT
+        else:
+            fallback = NOT_DONE_TEXT if asks_for_task(request) else NO_ANSWER_TEXT
+        return Reply(kept or fallback, persona=persona.name)
+    kept = drop_offers(kept)
     action = ActionProposal("create_task", {"title": title}, f"Create task '{title}'")
     proposal = f"I can create a task: {title.rstrip(' .')}."
     if kept and not kept.endswith((".", "!", "?")):
