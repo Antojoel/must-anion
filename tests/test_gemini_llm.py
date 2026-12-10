@@ -10,7 +10,13 @@ from google.genai import types
 from redwater import gemini_llm
 from redwater.core import Approve, Assistant, Heard
 from redwater.fakes import FakeClock, FakeTTS
-from redwater.gemini_llm import ERROR_TEXT, NOT_DONE_TEXT, TIMEOUT_TEXT, GeminiLLM
+from redwater.gemini_llm import (
+    ERROR_TEXT,
+    NOT_DONE_TEXT,
+    NOTED_TEXT,
+    TIMEOUT_TEXT,
+    GeminiLLM,
+)
 from redwater.personas import PM, SECRETARY
 from redwater.speech_guard import claims_completion
 from redwater.tools import MockTaskTool
@@ -95,7 +101,7 @@ def test_task_title_becomes_a_proposal():
     assert reply.action.tool == "create_task"
     assert reply.action.args == {"title": "Book the room"}
     assert reply.action.summary == "Create task 'Book the room'"
-    assert reply.text == "I can add that. I can create a task: Book the room."
+    assert reply.text == "I can create a task: Book the room."
 
 
 @pytest.mark.parametrize("title", ["Book the room", "Book the room."])
@@ -187,6 +193,46 @@ def test_invariant_unrequested_proposal_is_dropped_and_the_answer_kept(request_t
 
     assert tts.spoken == [ADVICE]
     assert assistant.actions == {} and tool.tasks == {}
+
+
+@pytest.mark.parametrize("spoken", ["Noted.", "I'll note that.", "We've recorded it."])
+def test_note_request_gets_a_neutral_reply(spoken):
+    clock = FakeClock()
+    tts = FakeTTS(clock)
+    llm = GeminiLLM(FakeClient(answer(spoken)), clock=clock)
+    assistant = Assistant(llm, tts, {}, clock)
+
+    assistant.handle(Heard("alice", "Red Water, note that Bob owns the budget"))
+
+    assert tts.spoken == [NOTED_TEXT]
+    assert not claims_completion(NOTED_TEXT)
+    assert assistant.actions == {}
+
+
+@pytest.mark.parametrize("spoken", ["I'll add that now.", "We've added it."])
+def test_invariant_promise_without_a_proposal_is_not_spoken(spoken):
+    reply = GeminiLLM(FakeClient(answer(spoken))).respond("add a task to book the room", [])
+
+    assert (reply.text, reply.action) == (NOT_DONE_TEXT, None)
+
+
+@pytest.mark.parametrize(
+    "request_text",
+    ["track the room booking", "track this as an action", "keep track of the room booking"],
+)
+def test_invariant_track_request_proposes_and_waits_for_approval(request_text):
+    clock = FakeClock()
+    tool = MockTaskTool()
+    tts = FakeTTS(clock)
+    llm = GeminiLLM(FakeClient(answer("I can track that.", "Book the room")), clock=clock)
+    assistant = Assistant(llm, tts, {tool.name: tool}, clock)
+
+    assistant.handle(Heard("alice", f"Red Water, {request_text}"))
+
+    assert tts.spoken == ["I can create a task: Book the room. Shall I go ahead? (action #1)"]
+    assert tool.tasks == {}
+    assistant.handle(Approve())
+    assert list(tool.tasks.values()) == ["Book the room"]
 
 
 def test_invariant_model_is_not_called_unless_red_water_is():

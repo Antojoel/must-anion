@@ -2,7 +2,14 @@
 
 import pytest
 
-from redwater.speech_guard import asks_for_task, claims_completion, drop_completion_claims
+from redwater.personas import SECRETARY
+from redwater.speech_guard import (
+    asks_for_task,
+    claims_completion,
+    drop_completion_claims,
+    drop_offers,
+    is_note_request,
+)
 
 
 @pytest.mark.parametrize(
@@ -29,6 +36,29 @@ from redwater.speech_guard import asks_for_task, claims_completion, drop_complet
         "It's been scheduled.",
         "Consider it done.",
         "Okay, that's done.",
+        # promises
+        "I'll create the task.",
+        "I’ll add that now.",
+        "I will add that now.",
+        "I'll definitely book the room.",
+        "I am going to schedule it.",
+        "I'll be sending that.",
+        "I'll remind you.",
+        "I'll do that.",
+        "I will take care of it.",
+        "We'll add it to the board.",
+        "We will create a task.",
+        "It will be added.",
+        "The task will be created.",
+        # "we've"
+        "We've added it.",
+        "We’ve booked the room.",
+        "We have set a reminder.",
+        "We've got that noted.",
+        "I've done that.",
+        # recall does not excuse a claim in the same sentence
+        "I noted earlier that Bob owns it and I've added a task.",
+        "I've added it before the deadline.",
     ],
 )
 def test_completion_claims_are_detected(sentence):
@@ -52,6 +82,19 @@ def test_completion_claims_are_detected(sentence):
         "The main task is to fix the login bug.",
         "Scheduled releases carry less risk.",
         "Done well, this saves a week.",
+        "I noted earlier that Bob owns it.",
+        "I noted that earlier.",
+        "Earlier, I noted that Bob owns it.",
+        "I've recorded before that Friday is tight.",
+        "We noted last week that testing is slow.",
+        "I will explain the trade-offs.",
+        "I won't create anything without approval.",
+        "I would add a buffer.",
+        "We'll need more testers.",
+        "We will add risk if we rush.",
+        "We have recorded two incidents.",
+        "Once we've booked the room, send the invite.",
+        "Bob will book the room.",
     ],
 )
 def test_ordinary_answers_are_kept(sentence):
@@ -75,6 +118,10 @@ def test_only_claiming_sentences_are_dropped():
         "set a reminder",
         "put it on my to-do list",
         "add a to do for Friday",
+        "track the vendor issue",
+        "can you start tracking that",
+        "keep track of the budget question",
+        "track this as an action",
     ],
 )
 def test_task_requests_are_recognised(request_text):
@@ -83,7 +130,72 @@ def test_task_requests_are_recognised(request_text):
 
 @pytest.mark.parametrize(
     "request_text",
-    ["should we ship on Friday?", "what do we need to do?", "summarise the meeting"],
+    [
+        "should we ship on Friday?",
+        "what do we need to do?",
+        "summarise the meeting",
+        "are we on track?",
+        "is the release back on track",
+        "what is their track record?",
+        "can we fast-track this?",
+    ],
 )
 def test_other_requests_are_not_task_requests(request_text):
     assert not asks_for_task(request_text)
+
+
+@pytest.mark.parametrize("word", ["task", "action item", "to-do", "follow-up", "reminder", "track"])
+def test_gate_accepts_every_request_word_in_the_prompt(word):
+    assert word in SECRETARY.system_prompt
+    assert asks_for_task(f"please {word} the booking")
+
+
+@pytest.mark.parametrize(
+    "sentence",
+    [
+        "I can add that.",
+        "Sure, I can create a task for that.",
+        "I could add a task to book the room.",
+        "I can create a task: Book the room.",
+        "I can add that to the list.",
+        "Shall I add it?",
+        "Would you like me to set up a reminder?",
+    ],
+)
+def test_repeated_offers_are_dropped(sentence):
+    assert drop_offers(f"Friday is tight. {sentence}") == "Friday is tight."
+
+
+@pytest.mark.parametrize(
+    "sentence",
+    [
+        "I can add that, but Friday is risky.",
+        "I can add that to the list but Friday is risky.",
+        "I can note that Friday is risky.",
+        "I can compare the two vendors.",
+        "You could add a task.",
+    ],
+)
+def test_other_sentences_are_not_treated_as_offers(sentence):
+    assert drop_offers(sentence) == sentence
+
+
+@pytest.mark.parametrize(
+    "request_text",
+    [
+        "note that Bob owns the budget",
+        "please note we meet Monday",
+        "can you make a note that Friday is tight",
+        "as secretary, take a note: ship Monday",
+    ],
+)
+def test_note_requests_are_recognised(request_text):
+    assert is_note_request(request_text)
+
+
+@pytest.mark.parametrize(
+    "request_text",
+    ["add a task to book the room", "what did the release notes say?", "book the room"],
+)
+def test_other_requests_are_not_note_requests(request_text):
+    assert not is_note_request(request_text)
