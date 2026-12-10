@@ -309,7 +309,7 @@ class App:
             self.publish(
                 {"type": "heard", "speaker": event.speaker, "text": event.text, "called": called}
             )
-            if called:
+            if called and strip_wake(event.text) != "":  # just the name: nothing to think about
                 self.publish({"type": "state", "state": "thinking"})
         elif isinstance(event, ButtonPressed):
             self.show("🔘 button: next line goes to Red Water")
@@ -326,6 +326,9 @@ class App:
         except Exception as err:  # never end the meeting on one bad event
             self.show(f"⚠️  error handling {type(event).__name__}: {err}")
             self.publish({"type": "notice", "text": f"Error: {err}"})
+        if isinstance(event, Heard) and self.assistant.button_armed:  # just the name was said
+            self.show("🔘 listening: next line goes to Red Water")
+            self.publish({"type": "button"})
         if self.assistant.metrics.dropped_replies > dropped:
             self.show("   🤐 (reply dropped: someone started talking while I was thinking)")
             self.publish({"type": "notice", "text": "Reply dropped: someone started talking"})

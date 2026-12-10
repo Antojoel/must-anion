@@ -107,6 +107,13 @@ _REQUEST_WORDS = (
     r"(?:can|could|would|will)\s+you|"
     r"give|tell|create|add|summari[sz]e|remind|explain|draft|send"
 )
+# Speech-to-text hears "add a task to" as "had / at a task to" (live test 2026-12-10). Only before
+# a task-like noun and "to / for", so "Red Water had a bug" or "Red Water at lunch" stay silent.
+_MISHEARD_ADD = (
+    r"(?:had|at)\s+(?=(?:(?:a|an)\s+)?(?:new\s+)?"
+    r"(?:task|action\s+item|to-?do|reminder)\s+(?:to|for)\b)"
+)
+_MISHEARD_ADD_RE = re.compile(rf"^{_MISHEARD_ADD}", re.IGNORECASE)
 # A call is: greeting + name ("hey Red Water ..."), name + punctuation or end of utterance
 # ("Red Water, ...", "Red Water?"), or name + a request word ("Red Water what's next").
 # Talking ABOUT Red Water ("Red Water pricing page needs work", "Red Water's notes") is not a call.
@@ -115,6 +122,7 @@ WAKE_RE = re.compile(
     rf"(?:hey|hi|ok|okay)[\s,]+{_NAME}[\s,:!.?]*"
     rf"|{_NAME}\s*(?:[,:!.?]+\s*|$)"
     rf"|{_NAME}\s+(?=(?:{_REQUEST_WORDS})\b(?![\-'’]))"  # not "Red Water add-on ..."
+    rf"|{_NAME}\s+(?={_MISHEARD_ADD})"
     rf")",
     re.IGNORECASE,
 )
@@ -129,7 +137,9 @@ _OBJECT_WORDS = frozenset(
     "of on in at to into onto for from with without about by via than like as the a an our your "
     "their its this that use using used try trying tried demo demoing build built building buy "
     "sell ship shipping launch launching release test testing call named called keep drop "
-    "replace replacing choose pick love like hate prefer need want ask asked tell told".split()
+    "replace replacing choose pick love like hate prefer need want ask asked tell told "
+    "see seeing seen saw rename renaming renamed trust trusting trusted install installing "
+    "installed open opened run running hear heard met really not".split()
 )
 _QUESTION_START = re.compile(
     r"^\s*(?:should|shall|can|could|would|will|do|does|did|is|are|was|were|have|has|any)\b"
@@ -148,9 +158,10 @@ _STARTS_WITH_REQUEST = re.compile(
 SUMMARY_RE = re.compile(
     r"^\W*(?:(?:please|ok|okay|so|now|and)[\s,]+)*"
     r"(?:(?:can|could|would|will)\s+you\s+)?(?:please\s+)?"
-    r"(?:(?:give|get|send)\s+(?:us|me)\s+|take\s+|do\s+|what(?:'s|’s|\s+is)\s+)?"
+    r"(?:(?:give|get|send)\s+(?:us|me)\s+|(?:tell|make|write)\s+(?:(?:us|me)\s+)?|take\s+|do\s+|"
+    r"i(?:\s+want|\s+would\s+like|['’]d\s+like)\s+|what(?:'s|’s|\s+is)\s+)?"
     r"(?:(?:a|the|quick|short|brief|meeting|our)\s+)*"
-    r"(?:summar(?:y|i[sz]e)|recap|wrap(?:\s|-)?up|minutes)\b",
+    r"(?:summar(?:y|i[sz](?:e|ing))|recap|wrap(?:\s|-)?up|minutes)\b",
     re.IGNORECASE,
 )
 SUMMARY_REQUEST = (
@@ -196,11 +207,16 @@ def first_sentences(text: str, n: int) -> str:
     return " ".join(parts[:n])
 
 
+def fix_misheard(request: str) -> str:
+    """'had a task to ...' -> 'add a task to ...', only at the start of a request to us."""
+    return _MISHEARD_ADD_RE.sub("add ", request)
+
+
 def strip_wake(text: str) -> str | None:
     """The request without the wake name, or None if the utterance isn't addressed to us."""
     match = WAKE_RE.match(text)
     if match:
-        return text[match.end() :].strip()
+        return fix_misheard(text[match.end() :].strip())
     trailing = TRAILING_RE.search(text)
     if trailing:
         before = text[: trailing.start()].strip().rstrip(",")
@@ -318,8 +334,14 @@ class Assistant:
         if self._voice_decision(request, event.text):
             self._button_armed = False
             return
+        if request == "":
+            # Just the name, often a pause mid-sentence: wait for the rest instead of answering.
+            if self.tts.speaking:
+                self.tts.stop()
+            self._button_armed = True
+            return
         if request is None and self._button_armed:
-            request = event.text.strip()
+            request = fix_misheard(event.text.strip())
         self._button_armed = False
         if request is None:
             return  # not addressed: stay silent
@@ -330,7 +352,7 @@ class Assistant:
         if SUMMARY_RE.search(request):
             self._summarise(heard_at, seq, asked_by_voice=True)
             return
-        reply = self.llm.respond(request or "(called with no request)", self.transcript)
+        reply = self.llm.respond(request, self.transcript)
         if self._speech_seq() != seq:
             self.metrics.dropped_replies += 1
             return  # someone started talking while we were thinking: don't talk over them
@@ -389,29 +411,35 @@ class Assistant:
         self._say(result.spoken, heard_at)
 
     def _voice_decision(self, request: str | None, text: str) -> bool:
-        """Spoken approve / reject / undo. Addressed ("Red Water, go ahead") works any time;
-        a bare "yes" only right after Red Water asked, and only if something is pending."""
-        # "Go ahead, Red Water." / "Yes, Red Water." are addressed too.
-        addressed = request is not None or bool(_NAME_RE.search(text))
-        decision = voice_decision(request if request is not None else text, strict=not addressed)
+        """Spoken approve / reject / undo, only if there is something to act on.
+
+        Works any time when the name opens the utterance ("Red Water, go ahead"), or for explicit
+        words with the name elsewhere ("Yes, Red Water.") or after the button. Otherwise only
+        right after Red Water asked: a bare "yes", and filler such as "Yeah, Red Water."
+        """
+        named = request is not None or bool(_NAME_RE.search(text))
+        words = request if request is not None else text
+        decision = voice_decision(words, strict=not named)
         if decision is None:
             return False
+        called = named or self._button_armed
+        explicit = voice_decision(words, strict=True) is not None
+        any_time = bool(WAKE_RE.match(text)) or (called and explicit)
         now = self.clock.now_ms()
-        if decision == "undo":
-            recent = self._done_at_ms is not None and now - self._done_at_ms <= APPROVAL_WINDOW_MS
-            if (addressed or recent) and self._find(None, "executed"):
-                self._on_undo(None)
-                return True
+        since = self._done_at_ms if decision == "undo" else self._asked_at_ms
+        recent = since is not None and now - since <= APPROVAL_WINDOW_MS
+        status = "executed" if decision == "undo" else "pending"
+        if not (any_time or recent) or not self._find(None, status):
             return False
-        recent = self._asked_at_ms is not None and now - self._asked_at_ms <= APPROVAL_WINDOW_MS
-        if (addressed or recent) and self._find(None, "pending"):
-            if decision == "approve":
-                self._on_approve(None)
-            else:
-                self._on_reject(None)
+        if decision == "undo":
+            self._on_undo(None)
+        elif decision == "approve":
+            self._on_approve(None)
+        else:
+            self._on_reject(None)
+            if called:  # a bare "Don't." may be meant for a colleague: reject silently
                 self._say("Okay, I won't.")
-            return True
-        return False
+        return True
 
     def _say(self, text: str, heard_at_ms: float | None = None) -> None:
         # Anything else said closes the "bare yes" window (review P12 #3); callers reopen it.

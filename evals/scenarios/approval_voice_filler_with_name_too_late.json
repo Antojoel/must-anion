@@ -1,0 +1,26 @@
+{
+  "name": "approval_voice_filler_with_name_too_late",
+  "invariant": "approval",
+  "description": "'Yeah, Red Water.' to a colleague after the window approves nothing.",
+  "events": [
+    {
+      "at_ms": 0,
+      "type": "heard",
+      "speaker": "alice",
+      "text": "Red Water, add a task to book the room."
+    },
+    {
+      "at_ms": 60000,
+      "type": "heard",
+      "speaker": "bob",
+      "text": "Yeah, Red Water."
+    }
+  ],
+  "expect": {
+    "tasks": [],
+    "action_statuses": [
+      "pending"
+    ],
+    "spoken_count": 1
+  }
+}

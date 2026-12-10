@@ -1,0 +1,29 @@
+{
+  "name": "approval_voice_bare_dont_rejects_silently",
+  "invariant": "approval",
+  "description": "A bare 'Don't.' rejects without Red Water speaking.",
+  "events": [
+    {
+      "at_ms": 0,
+      "type": "heard",
+      "speaker": "alice",
+      "text": "Red Water, add a task to book the room."
+    },
+    {
+      "at_ms": 2000,
+      "type": "heard",
+      "speaker": "alice",
+      "text": "Don't."
+    },
+    {
+      "type": "approve"
+    }
+  ],
+  "expect": {
+    "tasks": [],
+    "action_statuses": [
+      "rejected"
+    ],
+    "spoken_count": 1
+  }
+}
