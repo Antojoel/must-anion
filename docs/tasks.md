@@ -78,3 +78,16 @@ Written by the planner (or lead) before a task starts. Reviewers check against t
   per-step results) and `reports/check-latest.md` (human-readable), for agents and the overnight run.
 - Tests cover a passing run, a failing run, failing test names, and the report files.
 - `scripts/task.py merge` keeps working (it relies on the `make check` exit code).
+
+### E5 — Eval harness with fakes + invariant evals
+- Interfaces for LLM, TTS, tools and clock (`src/redwater/interfaces.py`) with offline fakes
+  (`src/redwater/fakes.py`): fake clock, scripted LLM with configurable latency, TTS that records
+  and can be stopped. A mock task tool with undo (`src/redwater/tools.py`) — no real systems.
+- A minimal core (`src/redwater/core.py`): pure event → behaviour logic enforcing the three
+  invariants (wake by name at the start of an utterance or by button; stop on human speech while
+  speaking; actions only run after approval, with reject and undo). P2/P4/P6 later wire audio/LLM to it.
+- Scenario evals as data files in `evals/scenarios/*.json` (events + expectations), run by
+  `src/redwater/scenario.py`; unknown event or expectation types are errors, never silent passes.
+- At least 10 scenarios covering all three invariants, incl. false-trigger and double-approve cases;
+  response delay is recorded and checked.
+- All offline, `make check` runs them in seconds and passes.
