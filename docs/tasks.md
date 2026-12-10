@@ -25,7 +25,7 @@ Every task needs acceptance criteria in the **Acceptance criteria** section at t
 | ID | Task | Owner | Status | Branch |
 |---|---|---|---|---|
 | P1 | Audio pipeline: mic in, VAD, STT (faster-whisper) | | todo | |
-| P2 | Wake logic: name match + push-to-talk; stays quiet otherwise | | todo | |
+| P2 | Wake logic: name match + push-to-talk; stays qu098do thiet otherwise | | todo | |
 | P3 | TTS (Piper) with cancellable playback | | todo | |
 | P4 | Barge-in: stop speaking when user talks | | todo | |
 | P5 | Persona router: Secretary (fast) vs PM/PO (deep) | | todo | |
@@ -67,3 +67,13 @@ Written by the planner (or lead) before a task starts. Reviewers check against t
   never conflict on the board. `docs/worklog.md` uses git's union merge so parallel appends don't conflict.
 - Tests run the script against a temporary git repo; `make check` passes.
 
+
+### E4 — `make check` gate with summary output
+- `make check` runs lint, format check, tests and evals; **every step runs** even if an earlier one
+  fails, and the exit code is non-zero if any step fails.
+- Prints a summary table: step, PASS/FAIL, duration, counts (passed/failed/skipped), and the
+  names of failing tests.
+- Writes `reports/check-latest.json` (machine-readable: timestamp, branch, commit, dirty flag,
+  per-step results) and `reports/check-latest.md` (human-readable), for agents and the overnight run.
+- Tests cover a passing run, a failing run, failing test names, and the report files.
+- `scripts/task.py merge` keeps working (it relies on the `make check` exit code).
