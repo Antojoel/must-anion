@@ -42,6 +42,7 @@ Every task needs acceptance criteria in the **Acceptance criteria** section at t
 | P14 | Local LLM as primary (lead's decision): fastest good small model on Ollama, measured on Red Water's prompts; Gemini as fallback when the local model fails or is missing | builder | done | task/P14-local-llm-as (merged) |
 | P15 | LLM hardening (review P14): tests that prose / title-on-non-task never produce an action under lenient parsing; one shared time budget for local+fallback; detect no-schema models at warm-up; FallbackLLM.calls for metrics; privacy notes in .env.example (fallback sends transcript to Google; OLLAMA_HOST over plain HTTP) | | todo | |
 | P16 | Default local model qwen3.5:4b (make llm: 11/12, p50 865 ms vs 2b 9/12, 472 ms; 0.8b 8/12) | builder | done | task/P16-default-local-model (merged) |
+| P17 | Kokoro-82M voice (kokoro-onnx, no torch) as default TTS, Piper kept; engine + voice switchable live from the web UI; measured first-audio latency | | todo | |
 
 ## Deliverables
 
