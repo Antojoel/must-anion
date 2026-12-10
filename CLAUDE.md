@@ -55,7 +55,8 @@ Call a role by name, e.g. "use the reviewer agent on task P2".
 
 ```bash
 make setup    # install deps (uv)
-make check    # lint + tests + evals — THE gate. Must pass before any handoff.
+make check    # lint + format + tests + evals — THE gate. Must pass before any handoff.
+              # Summary in reports/check-latest.md; agents read reports/check-latest.json.
 make test     # tests only
 make run      # run the app locally
 
