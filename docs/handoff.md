@@ -2,7 +2,14 @@
 
 _Update at the end of every work session (human or agent). Newest state on top._
 
-## Current state — 2026-12-10, after E4 (merged)
+## Current state — 2026-12-10, after E5 (merged)
+
+- Core logic in `src/redwater/core.py` (wake / interrupt / approval) behind interfaces with fakes;
+  mock task tool with undo. 17 JSON scenarios in `evals/scenarios/` (add a file = add an eval).
+- Mutation-checked: breaking each invariant fails evals. Reviewer: CHANGES ×2 → APPROVE.
+- P2/P4/P6 are now mostly wiring (see board). Wake-rule limits documented in ADR 0005.
+
+## Earlier — after E4 (merged)
 
 - `make check` → `scripts/check.py`: all steps always run; summary table; failing test names;
   `reports/check-latest.json` (for agents / overnight run) and `.md`. Reviewed: APPROVE first pass.
@@ -35,9 +42,8 @@ _Update at the end of every work session (human or agent). Newest state on top._
 
 ## Next up
 
-1. E5 — eval harness with fakes for STT/LLM/TTS + invariant evals.
-2. E6 — overnight run script (must be running before end of day).
-3. P1 — audio spike to confirm the product stack on laptop (and Pi if reachable).
+1. E6 — overnight run script (+ E11 #1–2: step timeout, no stale report) (must be running before end of day).
+2. P1 — audio spike to confirm the product stack on laptop (and Pi if reachable).
 
 ## Open questions (for the Red Water team)
 
