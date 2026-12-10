@@ -222,6 +222,27 @@ def last_verdict(root: Path, branch: str, task_id: str) -> str | None:
     return found[-1].upper() if found else None
 
 
+def review_blockers(root: Path, task_id: str, branch: str) -> list[str]:
+    """Why `merge` would refuse this branch on review grounds ([] = it would accept them).
+    Shared with the overnight report, so 'ready' means what merge means (review E6 #4)."""
+    verdict = last_verdict(root, branch, task_id)
+    if verdict != "APPROVE":
+        return [
+            f"No APPROVE verdict for {task_id} (found: {verdict or 'none'}). "
+            f"The reviewer must commit docs/reviews/{task_id}.md on {branch}."
+        ]
+    review_path = f"docs/reviews/{task_id}.md"
+    reviewed_at = git("log", "-1", "--format=%H", branch, "--", review_path, cwd=root)
+    if git("show", "--name-only", "--format=", reviewed_at, cwd=root).split() != [review_path]:
+        return [f"The review commit for {task_id} must contain only {review_path}."]
+    if git("diff", "--name-only", reviewed_at, branch, cwd=root):
+        return [f"{branch} has commits after the review of {task_id}. Re-review them first."]
+    path = next((p for p, b in worktrees(root) if b == branch), None)
+    if path is not None and git("status", "--porcelain", cwd=path):
+        return [f"Worktree {path} has uncommitted changes. Commit them first."]
+    return []
+
+
 def cmd_merge(args: argparse.Namespace) -> None:
     root = main_root()
     task_id = args.id
@@ -232,25 +253,9 @@ def cmd_merge(args: argparse.Namespace) -> None:
     if not branch_exists(root, branch):
         raise TaskError(f"Branch '{branch}' from the board does not exist.")
     path = next((p for p, b in worktrees(root) if b == branch), None)
-
-    verdict = last_verdict(root, branch, task_id)
-    if verdict != "APPROVE":
-        raise TaskError(
-            f"No APPROVE verdict for {task_id} (found: {verdict or 'none'}). "
-            f"The reviewer must commit docs/reviews/{task_id}.md on {branch}."
-        )
-
-    review_path = f"docs/reviews/{task_id}.md"
-    reviewed_at = git("log", "-1", "--format=%H", branch, "--", review_path, cwd=root)
-    if git("show", "--name-only", "--format=", reviewed_at, cwd=root).split() != [review_path]:
-        raise TaskError(f"The review commit for {task_id} must contain only {review_path}.")
-    if git("diff", "--name-only", reviewed_at, branch, cwd=root):
-        raise TaskError(
-            f"{branch} has commits after the review of {task_id}. Re-review them first."
-        )
-
-    if path is not None and git("status", "--porcelain", cwd=path):
-        raise TaskError(f"Worktree {path} has uncommitted changes. Commit them first.")
+    blockers = review_blockers(root, task_id, branch)
+    if blockers:
+        raise TaskError(blockers[0])
 
     if git("status", "--porcelain", "--untracked-files=no", cwd=root):
         raise TaskError(f"The main checkout ({root}) has uncommitted changes. Commit them first.")

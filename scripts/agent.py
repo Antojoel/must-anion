@@ -20,8 +20,10 @@ import json
 import os
 import re
 import shlex
+import signal
 import subprocess
 import sys
+import threading
 import time
 from datetime import datetime
 from pathlib import Path
@@ -72,7 +74,7 @@ def short_input(tool: str, data: dict[str, Any], cwd: Path) -> str:
 
 def parse_events(lines: list[str]) -> dict[str, Any]:
     """Pull model, tool calls, final reply and stats out of a stream-json trace."""
-    out: dict[str, Any] = {"model": "?", "calls": [], "result": None}
+    out: dict[str, Any] = {"model": "?", "calls": [], "result": None, "limited_until": None}
     by_id: dict[str, dict[str, Any]] = {}
     for line in lines:
         try:
@@ -97,6 +99,11 @@ def parse_events(lines: list[str]) -> dict[str, Any]:
                         call["error"] = True
         elif kind == "result":
             out["result"] = event
+        elif kind == "rate_limit_event":
+            # The plan's usage limit was hit: the run did nothing; it resets at resetsAt (epoch s).
+            info = event.get("rate_limit_info") or {}
+            if info.get("status") == "rejected" and info.get("resetsAt"):
+                out["limited_until"] = float(info["resetsAt"])
     return out
 
 
@@ -196,63 +203,132 @@ def commit_on_main(root: Path, paths: list[Path], message: str) -> None:
 
 
 def cmd_run(args: argparse.Namespace) -> int:
-    if args.role not in ROLE_TOOLS:
-        raise taskmod.TaskError(f"Unknown role '{args.role}'. Roles: {', '.join(ROLE_TOOLS)}")
+    result = run_agent(
+        args.role,
+        args.id,
+        args.prompt,
+        model=args.model,
+        timeout_s=args.timeout_min * 60 if args.timeout_min else None,
+        budget_usd=args.budget_usd,
+    )
+    print(f"\n{result['reply']}\n\n📄 {result['record']}")
+    return result["exit"]
+
+
+def run_agent(
+    role: str,
+    task_id: str,
+    prompt: str,
+    *,
+    model: str | None = None,
+    timeout_s: float | None = None,
+    budget_usd: float | None = None,
+    disallowed: str | None = None,
+) -> dict[str, Any]:
+    """Run one agent, record it, and return exit, cost, time, reply (used by overnight.py).
+
+    timeout_s: the agent is killed after this long (recorded as exit 124).
+    budget_usd: passed to `claude --max-budget-usd`, so one run cannot overspend.
+    """
+    if role not in ROLE_TOOLS:
+        raise taskmod.TaskError(f"Unknown role '{role}'. Roles: {', '.join(ROLE_TOOLS)}")
     root = taskmod.main_root()
-    task_id = args.id
     cwd = task_worktree(root, task_id) or root
 
     run_dir = root / RUNS / task_id
     run_dir.mkdir(parents=True, exist_ok=True)
     number = len(list(run_dir.glob("[0-9][0-9]-*.md"))) + 1
-    stem = run_dir / f"{number:02d}-{args.role}"
+    stem = run_dir / f"{number:02d}-{role}"
 
     cmd = shlex.split(os.environ.get("REDWATER_CLAUDE_CMD", "claude"))
-    cmd += ["-p", "--agent", args.role, "--output-format", "stream-json", "--verbose"]
-    cmd += ["--allowedTools", ROLE_TOOLS[args.role].format(id=task_id)]
-    if args.model:
-        cmd += ["--model", args.model]
-    cmd += ["--", args.prompt]
+    cmd += ["-p", "--agent", role, "--output-format", "stream-json", "--verbose"]
+    cmd += ["--allowedTools", ROLE_TOOLS[role].format(id=task_id)]
+    if model:
+        cmd += ["--model", model]
+    if budget_usd:
+        cmd += ["--max-budget-usd", f"{budget_usd:g}"]
+    if disallowed:
+        cmd += ["--disallowedTools", disallowed]
+    cmd += ["--", prompt]
 
     started = datetime.now().astimezone()
-    print(f"▶ {args.role} on {task_id} in {cwd}  (record: {stem.relative_to(root)}.md)")
+    print(f"▶ {role} on {task_id} in {cwd}  (record: {stem.relative_to(root)}.md)", flush=True)
     lines: list[str] = []
     t0 = time.perf_counter()
+    timed_out = threading.Event()
     with (
         subprocess.Popen(
-            cmd, cwd=cwd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, text=True
+            cmd,
+            cwd=cwd,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            text=True,
+            start_new_session=True,  # a timeout kills what the agent started too (review E6 #6)
         ) as proc,
         stem.with_suffix(".jsonl").open("w", encoding="utf-8") as trace,
     ):
         assert proc.stdout is not None
+        watchdog = None
+        if timeout_s:
+
+            def kill() -> None:
+                timed_out.set()
+                try:
+                    os.killpg(proc.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+
+            watchdog = threading.Timer(timeout_s, kill)
+            watchdog.daemon = True
+            watchdog.start()
         for line in proc.stdout:
             trace.write(line)
             lines.append(line)
             for call in parse_events([line])["calls"]:  # live progress
-                print(f"   · {call['tool']} {short_input(call['tool'], call['input'], cwd)}")
-    exit_code = proc.returncode
+                print(
+                    f"   · {call['tool']} {short_input(call['tool'], call['input'], cwd)}",
+                    flush=True,
+                )
+        if watchdog is not None:
+            watchdog.cancel()
+    exit_code = 124 if timed_out.is_set() else proc.returncode
 
     meta = {
         "task": task_id,
         "number": number,
-        "role": args.role,
+        "role": role,
         "started": started.strftime("%Y-%m-%d %H:%M %Z"),
         "where": taskmod.git("branch", "--show-current", cwd=cwd) or str(cwd),
         "wall_ms": (time.perf_counter() - t0) * 1000,
         "exit": exit_code,
-        "prompt": args.prompt,
+        "prompt": prompt,
     }
+    if timed_out.is_set():
+        meta["prompt"] = f"{prompt}\n\n(killed after the {timeout_s / 60:.0f} min time limit)"
     parsed = parse_events(lines)
     stem.with_suffix(".md").write_text(render(meta, parsed, cwd), encoding="utf-8")
     index = write_index(root)
     commit_on_main(
         root,
         [stem.with_suffix(".md"), stem.with_suffix(".jsonl"), index],
-        f"agent-run: {task_id} #{number:02d} {args.role} (exit {exit_code})",
+        f"agent-run: {task_id} #{number:02d} {role} (exit {exit_code})",
     )
-    reply = (parsed["result"] or {}).get("result") or "(no final reply)"
-    print(f"\n{reply}\n\n📄 {stem.relative_to(root)}.md")
-    return exit_code
+    result = parsed["result"] or {}
+    # No result event (killed, crashed): the real cost is unknown, so count the whole cap it was
+    # allowed, never $0, or the night's budget could be overspent (review E6 #1).
+    estimated = parsed["result"] is None
+    cost = float(budget_usd or 0.0) if estimated else float(result.get("total_cost_usd") or 0.0)
+    return {
+        "exit": exit_code,
+        "timed_out": timed_out.is_set(),
+        "cost_usd": cost,
+        "cost_estimated": estimated,
+        "is_error": estimated or bool(result.get("is_error")) or exit_code != 0,
+        "wall_s": round(meta["wall_ms"] / 1000, 1),
+        "reply": result.get("result") or "(no final reply)",
+        "limited_until": parsed["limited_until"],  # epoch s if the usage limit stopped the run
+        "record": str(stem.relative_to(root)) + ".md",
+    }
 
 
 def cmd_index(_: argparse.Namespace) -> int:
@@ -269,6 +345,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("id")
     p.add_argument("prompt")
     p.add_argument("--model")
+    p.add_argument("--timeout-min", type=float, help="kill the agent after this many minutes")
+    p.add_argument("--budget-usd", type=float, help="claude --max-budget-usd for this run")
     p.set_defaults(func=cmd_run)
     p = sub.add_parser("index", help="regenerate docs/reviews/INDEX.md")
     p.set_defaults(func=cmd_index)

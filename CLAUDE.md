@@ -78,6 +78,10 @@ scripts/task.py merge <ID>   # lead: needs APPROVE in docs/reviews/<ID>.md + mak
 
 scripts/agent.py run <role> <ID> "<prompt>"   # run an agent; full record in docs/agent-runs/<ID>/
 scripts/agent.py index                         # refresh docs/reviews/INDEX.md (all review rounds)
+
+make overnight                                # unattended run of docs/overnight-queue.md until 07:00,
+                                              # $15 cap; never merges/pushes. Report: reports/overnight-latest.md
+uv run python scripts/overnight.py --dry-run  # show tonight's plan; --until 06:30 --budget 10 --only P7,P8
 ```
 
 ## Working rules (agents and humans)

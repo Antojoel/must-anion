@@ -138,3 +138,76 @@ def test_index_shows_verdict_history(repo) -> None:
 def test_worktrees_are_named_after_the_repo(monkeypatch) -> None:
     monkeypatch.delenv("REDWATER_WT_ROOT", raising=False)
     assert task.wt_root(Path("/x/must-anion")) == Path("/x/must-anion-wt")
+
+
+# ---- E6 review #2: the per-run time limit and cost cap on the real agent.py ----
+
+SLOW_CLAUDE = r"""
+import json, os, subprocess, sys, time
+open(os.environ["FAKE_ARGV"], "w").write(json.dumps(sys.argv[1:]))
+# A child that would outlive a plain kill, and holds stdout open.
+child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+open(os.environ["FAKE_CHILD"], "w").write(str(child.pid))
+print(json.dumps({"type": "system", "subtype": "init", "model": "slow"}), flush=True)
+time.sleep(60)
+"""
+
+
+def test_time_limit_kills_the_agent_and_its_children_and_charges_the_cap(repo) -> None:
+    import time
+
+    root, env, tmp = repo
+    slow = tmp / "slow_claude.py"
+    slow.write_text(SLOW_CLAUDE)
+    env = {
+        **env,
+        "REDWATER_CLAUDE_CMD": f"{sys.executable} {slow}",
+        "FAKE_CHILD": str(tmp / "child.pid"),
+    }
+    t0 = time.monotonic()
+    r = run_agent(
+        root, env, "run", "reviewer", "E3", "--timeout-min", "0.05", "--budget-usd", "2", "Review"
+    )
+    assert time.monotonic() - t0 < 30
+    assert r.returncode == 124, r.stderr
+    record = next((root / "docs" / "agent-runs" / "E3").glob("01-reviewer.md")).read_text()
+    assert "killed after" in record
+    argv = json.loads((tmp / "argv.json").read_text())
+    assert argv[argv.index("--max-budget-usd") + 1] == "2"
+    child = int((tmp / "child.pid").read_text())
+    for _ in range(100):
+        try:
+            os.kill(child, 0)
+        except ProcessLookupError:
+            break
+        time.sleep(0.05)
+    else:
+        pytest.fail("the agent's child process survived the time limit")
+
+
+def test_no_budget_flag_unless_asked(repo) -> None:
+    root, env, tmp = repo
+    r = run_agent(root, env, "run", "reviewer", "E3", "Review")
+    assert r.returncode == 0, r.stderr
+    argv = json.loads((tmp / "argv.json").read_text())
+    assert "--max-budget-usd" not in argv and "--disallowedTools" not in argv
+
+
+def test_run_agent_charges_the_cap_when_no_result(repo, monkeypatch) -> None:
+    root, env, tmp = repo
+    slow = tmp / "slow_claude.py"
+    slow.write_text(SLOW_CLAUDE)
+    monkeypatch.chdir(root)
+    for key, value in env.items():
+        monkeypatch.setenv(key, value)
+    monkeypatch.setenv("REDWATER_CLAUDE_CMD", f"{sys.executable} {slow}")
+    monkeypatch.setenv("FAKE_CHILD", str(tmp / "child.pid"))
+    import agent
+
+    result = agent.run_agent(
+        "reviewer", "E3", "Review", timeout_s=2, budget_usd=1.5, disallowed="Bash(git push:*)"
+    )
+    assert result["timed_out"] and result["exit"] == 124
+    assert result["cost_usd"] == 1.5 and result["cost_estimated"] and result["is_error"]
+    argv = json.loads((tmp / "argv.json").read_text())
+    assert argv[argv.index("--disallowedTools") + 1] == "Bash(git push:*)"
