@@ -2,7 +2,13 @@
 
 _Update at the end of every work session (human or agent). Newest state on top._
 
-## Current state — 2026-12-10, after E3 (merged)
+## Current state — 2026-12-10, after E4 (merged)
+
+- `make check` → `scripts/check.py`: all steps always run; summary table; failing test names;
+  `reports/check-latest.json` (for agents / overnight run) and `.md`. Reviewed: APPROVE first pass.
+- Follow-ups in E11; per-step timeout + no stale report should land before the overnight run (E6).
+
+## Earlier — after E3 (merged)
 
 - `scripts/task.py start|list|review|merge` runs the task flow. Board edits happen only on `main`;
   the worklog union-merges. `merge` needs an exact APPROVE verdict committed by the reviewer, no
@@ -29,7 +35,7 @@ _Update at the end of every work session (human or agent). Newest state on top._
 
 ## Next up
 
-1. E4/E5 — full `make check` gate and eval harness with fakes.
+1. E5 — eval harness with fakes for STT/LLM/TTS + invariant evals.
 2. E6 — overnight run script (must be running before end of day).
 3. P1 — audio spike to confirm the product stack on laptop (and Pi if reachable).
 
