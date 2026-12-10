@@ -34,7 +34,7 @@ Every task needs acceptance criteria in the **Acceptance criteria** section at t
 | P6 | Mock tool + approve / reject / undo flow — logic + `MockTaskTool` done in E5; wire UI buttons → `Approve/Reject/Undo` | lead | done | delivered in task/P2-wake-logic-name (merged) |
 | P7 | Meeting summary (decisions, actions, owners) | | todo | |
 | P8 | Metrics: latency, interrupt stop time, wake accuracy, eval pass rate — also measure interruption stop latency (E5 #6) | | todo | |
-| P9 | Web UI: transcript, state, approval cards, summary, metrics | builder | review | task/P9-web-ui-transcript |
+| P9 | Web UI: transcript, state, approval cards, summary, metrics | builder | done | task/P9-web-ui-transcript (merged) |
 | P10 | Raspberry Pi deployment (bonus) — deferred by lead (ADR 0006); keep code Pi-friendly | lead | blocked (deferred) | |
 | P11 | Speech filter polish: future-tense/'we've' promises, no repeated proposal sentence, neutral reply for 'note that…', 'track' counts as a task request (review P5 #1–4) | builder | done | task/P11-speech-filter-polish (merged) |
 | P12 | From the lead's live test: questions ending with the name without a comma ('Should we ship on Friday Redwater?'); voice approval ('yes/go ahead' right after a proposal, 'Red Water, approve' any time, 'no/cancel', 'undo that'); Secretary must not invent meeting facts (agenda) | builder | done | task/P12-from-the-lead (merged) |
