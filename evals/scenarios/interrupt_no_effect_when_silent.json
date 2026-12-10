@@ -1,0 +1,20 @@
+{
+  "name": "interrupt_no_effect_when_silent",
+  "invariant": "interrupt",
+  "description": "Speech while Red Water is silent is not an interruption.",
+  "events": [
+    {
+      "type": "speech_started",
+      "speaker": "bob"
+    },
+    {
+      "type": "heard",
+      "speaker": "bob",
+      "text": "Just thinking out loud."
+    }
+  ],
+  "expect": {
+    "spoken_count": 0,
+    "interruptions": 0
+  }
+}

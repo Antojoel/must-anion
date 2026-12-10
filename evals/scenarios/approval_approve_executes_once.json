@@ -1,0 +1,26 @@
+{
+  "name": "approval_approve_executes_once",
+  "invariant": "approval",
+  "description": "Approve runs it once; a second approve does nothing.",
+  "events": [
+    {
+      "type": "heard",
+      "speaker": "alice",
+      "text": "Red Water, add a task to book the venue."
+    },
+    {
+      "type": "approve"
+    },
+    {
+      "type": "approve"
+    }
+  ],
+  "expect": {
+    "tasks": [
+      "book the venue"
+    ],
+    "action_statuses": [
+      "executed"
+    ]
+  }
+}

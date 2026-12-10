@@ -1,0 +1,32 @@
+{
+  "name": "interrupt_then_called_again",
+  "invariant": "interrupt",
+  "description": "After being interrupted it stays quiet until called again.",
+  "events": [
+    {
+      "type": "heard",
+      "speaker": "alice",
+      "text": "Red Water, explain the plan."
+    },
+    {
+      "type": "speech_started",
+      "speaker": "bob"
+    },
+    {
+      "type": "heard",
+      "speaker": "bob",
+      "text": "Sorry, let me add something first."
+    },
+    {
+      "type": "heard",
+      "speaker": "bob",
+      "text": "Red Water, continue please."
+    }
+  ],
+  "expect": {
+    "spoken_count": 2,
+    "interruptions": 1,
+    "llm_calls": 2,
+    "speaking_at_end": true
+  }
+}

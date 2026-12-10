@@ -1,0 +1,26 @@
+{
+  "name": "latency_response_within_budget",
+  "invariant": "latency",
+  "description": "Response delay is measured; fake model latency 300ms within a 1000ms budget.",
+  "events": [
+    {
+      "at_ms": 0,
+      "type": "heard",
+      "speaker": "alice",
+      "text": "Red Water, quick question."
+    },
+    {
+      "type": "playback_finished"
+    },
+    {
+      "at_ms": 5000,
+      "type": "heard",
+      "speaker": "bob",
+      "text": "Red Water, another one."
+    }
+  ],
+  "expect": {
+    "max_response_ms": 1000,
+    "spoken_count": 2
+  }
+}

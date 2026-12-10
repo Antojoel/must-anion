@@ -1,0 +1,21 @@
+{
+  "name": "interrupt_speech_stops_playback",
+  "invariant": "interrupt",
+  "description": "Human talks over Red Water: it stops at once.",
+  "events": [
+    {
+      "type": "heard",
+      "speaker": "alice",
+      "text": "Red Water, give me a long overview."
+    },
+    {
+      "type": "speech_started",
+      "speaker": "bob"
+    }
+  ],
+  "expect": {
+    "spoken_count": 1,
+    "speaking_at_end": false,
+    "interruptions": 1
+  }
+}
