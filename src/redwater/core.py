@@ -109,6 +109,14 @@ WAKE_RE = re.compile(
 # drops the comma or the "?" (live test 2026-12-10), so: comma OR "?" sets the name apart, and a
 # question word at the start counts as a question.
 TRAILING_RE = re.compile(rf"(,\s*|\s+){_NAME}\s*([.!?]*)\s*$", re.IGNORECASE)
+# Words after which "Red Water" is the object, not the person called: "think of Red Water?",
+# "are we using Red Water?", "should we demo Red Water?" (review P12 #1).
+_OBJECT_WORDS = frozenset(
+    "of on in at to into onto for from with without about by via than like as the a an our your "
+    "their its this that use using used try trying tried demo demoing build built building buy "
+    "sell ship shipping launch launching release test testing call named called keep drop "
+    "replace replacing choose pick love like hate prefer need want ask asked tell told".split()
+)
 _QUESTION_START = re.compile(
     r"^\s*(?:should|shall|can|could|would|will|do|does|did|is|are|was|were|have|has|any)\b"
     r"(?![\-'’])",
@@ -130,30 +138,51 @@ def strip_wake(text: str) -> str | None:
         comma = "," in trailing.group(1)
         question = "?" in trailing.group(2)
         asks = bool(_STARTS_WITH_REQUEST.match(before) or _QUESTION_START.match(before))
-        if before and (comma or question) and (question or asks):
+        if comma:
+            ok = question or asks
+        else:  # no comma (STT dropped it): only a question, and not "... of / using Red Water?"
+            last = before.split()[-1].lower() if before.split() else ""
+            ok = question and asks and last not in _OBJECT_WORDS
+        if before and ok:
             return before + "?" * (question or bool(_QUESTION_START.match(before)))
     return None
 
 
 # ---------- voice approval ----------
 
-_YES = r"(?:yes|yeah|yep|sure|ok|okay|approve[d]?|confirm(?:ed)?|go\s+ahead|do\s+it|please\s+do)"
-_NO = r"(?:no|nope|cancel|reject(?:ed)?|don'?t|do\s+not|never\s*mind|scrap\s+(?:it|that))"
+# Explicit words only when NOT addressed: filler ("okay", "yeah", "sure", "no") is everyday talk
+# and must not approve or reject anything (review P12 #2). Addressed, the wider set is fine.
+_YES_STRICT = r"(?:yes|approve[d]?|confirm(?:ed)?|go\s+ahead|do\s+it|please\s+do)"
+_YES = rf"(?:{_YES_STRICT}|yeah|yep|sure|ok|okay)"
+_NO_STRICT = r"(?:cancel|reject(?:ed)?|don'?t|do\s+not|never\s*mind|scrap\s+(?:it|that))"
+_NO = rf"(?:{_NO_STRICT}|no|nope)"
 _UNDO = r"(?:undo|revert|take\s+(?:it|that)\s+back)"
-_TAIL = r"(?:\s+(?:it|that|this|please|thanks|thank\s+you|red\s*water))*"
-APPROVE_RE = re.compile(rf"^\W*(?:{_YES}\W+)*{_YES}{_TAIL}\W*$", re.IGNORECASE)
-REJECT_RE = re.compile(rf"^\W*{_NO}{_TAIL}\W*$", re.IGNORECASE)
-UNDO_RE = re.compile(rf"^\W*{_UNDO}{_TAIL}\W*$", re.IGNORECASE)
+_TAIL = rf"(?:[\s,]+(?:it|that|this|please|thanks|thank\s+you|{_NAME}))*"
+
+
+def _decision_re(words: str, lead: str = "") -> re.Pattern[str]:
+    return re.compile(rf"^\W*{lead}{words}{_TAIL}\W*$", re.IGNORECASE)
+
+
+APPROVE_RE = _decision_re(_YES, lead=rf"(?:{_YES}[\s,.!]+)*")
+REJECT_RE = _decision_re(_NO, lead=rf"(?:{_NO}[\s,.!]+)*")
+UNDO_RE = _decision_re(_UNDO)
+APPROVE_STRICT_RE = _decision_re(_YES_STRICT, lead=rf"(?:{_YES_STRICT}[\s,.!]+)*")
+REJECT_STRICT_RE = _decision_re(_NO_STRICT, lead=rf"(?:{_NO}[\s,.!]+)*")
 APPROVAL_WINDOW_MS = 20_000  # a bare "yes" counts only this soon after Red Water asked
+_NAME_RE = re.compile(_NAME, re.IGNORECASE)
 
 
-def voice_decision(text: str) -> str | None:
-    """'approve' | 'reject' | 'undo' if the whole utterance is just that, else None."""
+def voice_decision(text: str, strict: bool = False) -> str | None:
+    """'approve' | 'reject' | 'undo' if the whole utterance is just that, else None.
+
+    strict: only explicit words ("yes", "go ahead", "cancel"), for utterances not addressed to us.
+    """
     if UNDO_RE.match(text):
         return "undo"
-    if REJECT_RE.match(text):
+    if (REJECT_STRICT_RE if strict else REJECT_RE).match(text):
         return "reject"
-    if APPROVE_RE.match(text):
+    if (APPROVE_STRICT_RE if strict else APPROVE_RE).match(text):
         return "approve"
     return None
 
@@ -236,18 +265,20 @@ class Assistant:
     def _voice_decision(self, request: str | None, text: str) -> bool:
         """Spoken approve / reject / undo. Addressed ("Red Water, go ahead") works any time;
         a bare "yes" only right after Red Water asked, and only if something is pending."""
-        decision = voice_decision(request if request is not None else text)
+        # "Go ahead, Red Water." / "Yes, Red Water." are addressed too.
+        addressed = request is not None or bool(_NAME_RE.search(text))
+        decision = voice_decision(request if request is not None else text, strict=not addressed)
         if decision is None:
             return False
         now = self.clock.now_ms()
         if decision == "undo":
             recent = self._done_at_ms is not None and now - self._done_at_ms <= APPROVAL_WINDOW_MS
-            if (request is not None or recent) and self._find(None, "executed"):
+            if (addressed or recent) and self._find(None, "executed"):
                 self._on_undo(None)
                 return True
             return False
         recent = self._asked_at_ms is not None and now - self._asked_at_ms <= APPROVAL_WINDOW_MS
-        if (request is not None or recent) and self._find(None, "pending"):
+        if (addressed or recent) and self._find(None, "pending"):
             if decision == "approve":
                 self._on_approve(None)
             else:
@@ -257,6 +288,9 @@ class Assistant:
         return False
 
     def _say(self, text: str, heard_at_ms: float | None = None) -> None:
+        # Anything else said closes the "bare yes" window (review P12 #3); callers reopen it.
+        self._asked_at_ms = None
+        self._done_at_ms = None
         if heard_at_ms is not None:
             self.metrics.response_ms.append(self.clock.now_ms() - heard_at_ms)
         self.tts.speak(text)
@@ -289,9 +323,8 @@ class Assistant:
         tool = self.tools[action.proposal.tool]
         action.undo_token = tool.execute(action.proposal.args)
         action.status = "executed"
-        self._asked_at_ms = None
-        self._done_at_ms = self.clock.now_ms()
         self._say(f"Done: {action.proposal.summary}.")
+        self._done_at_ms = self.clock.now_ms()
 
     def _on_reject(self, action_id: int | None) -> None:
         action = self._find(action_id, "pending")
