@@ -1,0 +1,18 @@
+{
+  "name": "wake_trailing_name_is_a_call",
+  "invariant": "wake",
+  "description": "Name at the end, set apart by a comma: 'what's on the agenda, Red Water?' is a call.",
+  "events": [
+    {
+      "type": "heard",
+      "speaker": "alice",
+      "text": "What's on the agenda, Red Water?"
+    }
+  ],
+  "expect": {
+    "spoken_count": 1,
+    "spoken_contains": [
+      "what's on the agenda?"
+    ]
+  }
+}

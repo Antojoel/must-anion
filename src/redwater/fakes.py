@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 import threading
 import time
+from collections.abc import Callable
 
 import numpy as np
 
@@ -37,10 +38,14 @@ class FakeLLM:
         self.clock = clock
         self.latency_ms = latency_ms
         self.calls: list[str] = []
+        self.during_next_call: Callable[[], None] | None = None  # e.g. a human starts talking
 
     def respond(self, request: str, transcript: list[str]) -> Reply:
         self.calls.append(request)
         self.clock.advance(self.latency_ms)
+        if self.during_next_call is not None:
+            hook, self.during_next_call = self.during_next_call, None
+            hook()
         match = self.TASK_RE.search(request)
         if match:
             title = match.group(1).strip().rstrip(".?!")

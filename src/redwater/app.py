@@ -1,0 +1,280 @@
+"""The live app: microphone, keyboard and voice wired to the core through one event queue.
+
+    mic --VAD--> SpeechStarted --+
+    mic --STT--> Heard ----------+--> queue --> Assistant (core) --> TTS (voice) + console
+    keyboard --> Heard / Approve / Reject / Undo / ButtonPressed --+
+    TTS finished --> PlaybackFinished -----------------------------+
+
+Every event goes through the queue and is handled on one thread, so the core stays
+single-threaded. Two things happen at once on the input thread instead, because the core thread
+may be waiting for the model: a human speech start stops the voice immediately (barge-in), and
+it is counted (`speech_seq`), so a reply to an earlier utterance is dropped, not spoken over them.
+"""
+
+from __future__ import annotations
+
+import bisect
+import dataclasses
+import itertools
+import json
+import queue
+import threading
+import time
+from collections.abc import Callable
+from dataclasses import asdict, is_dataclass
+from datetime import datetime
+from pathlib import Path
+from typing import Any
+
+from redwater.core import (
+    Approve,
+    Assistant,
+    ButtonPressed,
+    Event,
+    Heard,
+    PlaybackFinished,
+    Reject,
+    SpeechStarted,
+    Undo,
+)
+from redwater.interfaces import LLM, TTS
+from redwater.tools import MockTaskTool
+
+HELP = """Commands (type and press Enter):
+  any text      say it to the meeting as "you" (start with "Red Water, ..." to call it)
+  /b            button: your next line is addressed to Red Water
+  /a [id]       approve the latest pending action (or #id)
+  /r [id]       reject it
+  /u [id]       undo the latest done action (or #id)
+  /s            status: actions and metrics
+  /q            quit (prints the session summary)"""
+
+
+class SystemClock:
+    def now_ms(self) -> float:
+        return time.monotonic() * 1000
+
+
+class ShowingTTS:
+    """Shows every line Red Water says on the console, then hands it to the real voice."""
+
+    def __init__(self, inner: TTS, show: Callable[[str], None]) -> None:
+        self.inner = inner
+        self.show = show
+
+    @property
+    def speaking(self) -> bool:
+        return self.inner.speaking
+
+    def speak(self, text: str) -> None:
+        self.show(f"🔴 Red Water: {text}")
+        self.inner.speak(text)
+
+    def stop(self) -> None:
+        if self.inner.speaking:
+            self.show("   ⏹  (stopped: someone is talking)")
+        self.inner.stop()
+
+
+class TextOnlyTTS:
+    """No sound: used with --mute. Never 'speaking', so there is nothing to interrupt."""
+
+    speaking = False
+
+    def speak(self, text: str) -> None:
+        pass
+
+    def stop(self) -> None:
+        pass
+
+
+def parse_command(line: str, speaker: str = "you") -> Event | str | None:
+    """A typed line -> an event, a control word ('quit', 'status', 'help'), or None."""
+    line = line.strip()
+    if not line:
+        return None
+    if not line.startswith("/"):
+        return Heard(speaker, line)
+    cmd, _, arg = line[1:].partition(" ")
+    action_id = int(arg.strip().lstrip("#")) if arg.strip().lstrip("#").isdigit() else None
+    match cmd.lower():
+        case "a" | "approve":
+            return Approve(action_id)
+        case "r" | "reject":
+            return Reject(action_id)
+        case "u" | "undo":
+            return Undo(action_id)
+        case "b" | "button":
+            return ButtonPressed()
+        case "q" | "quit" | "exit":
+            return "quit"
+        case "s" | "status":
+            return "status"
+        case _:
+            return "help"
+
+
+class App:
+    def __init__(
+        self,
+        llm: LLM,
+        tts: TTS,
+        *,
+        show: Callable[[str], None] = print,
+        log_path: Path | None = None,
+    ) -> None:
+        self.tool = MockTaskTool()
+        self._print_lock = threading.Lock()
+        self._show_raw = show
+        self.tts = ShowingTTS(tts, self.show)
+        self._speech_starts = itertools.count(1)
+        self.speech_seq = 0
+        self._start_times: list[float] = []  # monotonic time of each human speech start
+        self._input_lock = threading.Lock()
+        self.assistant = Assistant(
+            llm,
+            self.tts,
+            {self.tool.name: self.tool},
+            SystemClock(),
+            speech_seq=lambda: self.speech_seq,
+        )
+        self.events: queue.Queue[Event | None] = queue.Queue()
+        self.log_path = log_path
+        self.started = time.monotonic()
+        self._statuses: dict[int, str] = {}
+        self._thread: threading.Thread | None = None
+
+    # ---- input side: any thread ----
+
+    def submit(self, event: Event) -> None:
+        """Called from any thread (mic, speech-to-text, keyboard, voice)."""
+        if isinstance(event, SpeechStarted):
+            with self._input_lock:
+                self.speech_seq = next(self._speech_starts)  # counted now, not when dequeued
+                self._start_times.append(time.monotonic())
+                # Barge-in happens here, on the input thread: the core thread may be busy
+                # waiting for the model, and the voice must not wait for it (review P2 #1).
+                if self.tts.speaking:
+                    self.tts.stop()
+                    self.assistant.metrics.interruptions += 1
+        elif isinstance(event, Heard) and event.speech_seq is None:
+            with self._input_lock:
+                if event.ended_at is None:  # typed: now
+                    seq = self.speech_seq
+                else:  # spoken: speech starts up to the moment the utterance ended
+                    seq = bisect.bisect_right(self._start_times, event.ended_at)
+            event = dataclasses.replace(event, speech_seq=seq)
+        self.events.put(event)
+
+    # ---- the one thread that runs the core ----
+
+    def start(self) -> None:
+        self._thread = threading.Thread(target=self._loop, name="redwater-core", daemon=True)
+        self._thread.start()
+
+    def close(self, timeout: float = 30) -> None:
+        self.events.put(None)
+        if self._thread is not None:
+            self._thread.join(timeout)
+
+    def _loop(self) -> None:
+        while (event := self.events.get()) is not None:
+            self.step(event)
+
+    def drain(self) -> None:
+        """Handle everything queued, on the calling thread (tests)."""
+        while True:
+            try:
+                event = self.events.get_nowait()
+            except queue.Empty:
+                return
+            if event is not None:
+                self.step(event)
+
+    def step(self, event: Event) -> None:
+        if isinstance(event, Heard):
+            self.show(f"💬 {event.speaker}: {event.text}")
+        elif isinstance(event, ButtonPressed):
+            self.show("🔘 button: next line goes to Red Water")
+        dropped = self.assistant.metrics.dropped_replies
+        try:
+            self.assistant.handle(event)
+        except Exception as err:  # never end the meeting on one bad event
+            self.show(f"⚠️  error handling {type(event).__name__}: {err}")
+        if self.assistant.metrics.dropped_replies > dropped:
+            self.show("   🤐 (reply dropped: someone started talking while I was thinking)")
+        changed = self._show_action_changes()
+        if isinstance(event, Approve | Reject) and not changed:
+            self.show("   (nothing pending to approve or reject)")
+        elif isinstance(event, Undo) and not changed:
+            self.show("   (nothing to undo)")
+        self._log(event)
+
+    # ---- output ----
+
+    def show(self, line: str) -> None:
+        stamp = f"{time.monotonic() - self.started:7.1f}s"
+        with self._print_lock:
+            self._show_raw(f"{stamp}  {line}")
+
+    def _show_action_changes(self) -> bool:
+        changed = False
+        for action in self.assistant.actions.values():
+            if self._statuses.get(action.id) == action.status:
+                continue
+            self._statuses[action.id] = action.status
+            changed = True
+            icon = {"pending": "❓", "executed": "✅", "rejected": "✖️ ", "undone": "↩️ "}
+            hint = "   → /a approve · /r reject" if action.status == "pending" else ""
+            if action.status == "executed":
+                hint = "   → /u undo"
+            self.show(
+                f"{icon.get(action.status, '•')} action #{action.id} {action.status}: "
+                f"{action.proposal.summary}{hint}"
+            )
+        return changed
+
+    def status_lines(self) -> list[str]:
+        m = self.assistant.metrics
+        lines = [f"Tasks (mock tool): {list(self.tool.tasks.values()) or 'none'}"]
+        for a in self.assistant.actions.values():
+            lines.append(f"  #{a.id} {a.status}: {a.proposal.summary}")
+        if m.response_ms:
+            ordered = sorted(m.response_ms)
+            p50 = ordered[len(ordered) // 2]
+            lines.append(
+                f"Response time (heard → starts speaking): p50 {p50:.0f} ms, "
+                f"max {ordered[-1]:.0f} ms over {len(ordered)} replies"
+            )
+        stop = getattr(self.tts.inner, "last_stop_latency_ms", None)
+        stop_text = f", last stop {stop:.0f} ms" if stop is not None else ""
+        lines.append(
+            f"Interruptions: {m.interruptions}{stop_text} · dropped late replies: "
+            f"{m.dropped_replies}"
+        )
+        return lines
+
+    def _log(self, event: Event) -> None:
+        if self.log_path is None:
+            return
+        record: dict[str, Any] = {
+            "t_s": round(time.monotonic() - self.started, 3),
+            "event": type(event).__name__,
+        }
+        if is_dataclass(event):
+            record.update(asdict(event))
+        m = self.assistant.metrics
+        record["response_ms"] = round(m.response_ms[-1]) if m.response_ms else None
+        record["interruptions"] = m.interruptions
+        self.log_path.parent.mkdir(parents=True, exist_ok=True)
+        with self.log_path.open("a") as f:
+            f.write(json.dumps(record) + "\n")
+
+
+def session_log_path(root: Path) -> Path:
+    stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+    return root / "reports" / "sessions" / f"{stamp}.jsonl"
+
+
+def make_playback_finished(app: App) -> Callable[[], None]:
+    return lambda: app.submit(PlaybackFinished())

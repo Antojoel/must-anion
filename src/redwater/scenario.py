@@ -5,6 +5,7 @@ Scenario file:
   "name": "...", "invariant": "wake | interrupt | approval | latency", "description": "...",
   "llm_latency_ms": 300,                       # optional
   "events": [{"at_ms": 0, "type": "heard", "speaker": "alice", "text": "Red Water, ..."}, ...],
+  # a heard event may add "talked_over_while_thinking": true (a human starts talking mid-LLM call)
   "expect": {"spoken_count": 1, ...}
 }
 Unknown keys, event types or expectations raise ScenarioError: typos must never pass silently.
@@ -36,7 +37,10 @@ TOP_KEYS = {"name", "invariant", "description", "llm_latency_ms", "events", "exp
 
 # event type -> (constructor, allowed fields)
 EVENTS: dict[str, tuple[Any, set[str]]] = {
-    "heard": (lambda e: Heard(e["speaker"], e["text"]), {"speaker", "text"}),
+    "heard": (
+        lambda e: Heard(e["speaker"], e["text"]),
+        {"speaker", "text", "talked_over_while_thinking"},
+    ),
     "speech_started": (lambda e: SpeechStarted(e.get("speaker", "human")), {"speaker"}),
     "button": (lambda e: ButtonPressed(), set()),
     "playback_finished": (lambda e: PlaybackFinished(), set()),  # runner also ends fake playback
@@ -63,6 +67,7 @@ EXPECTATION_TYPES = {
     "spoken_contains": lambda v: _str_list(v) and len(v) > 0,
     "speaking_at_end": lambda v: isinstance(v, bool),
     "interruptions": _int,
+    "dropped_replies": _int,
     "llm_calls": _int,
     "tasks": _str_list,
     "action_statuses": lambda v: (
@@ -76,6 +81,7 @@ EXPECTATIONS = {
     "spoken_contains",  # list[str]: each must appear in some utterance (case-insensitive)
     "speaking_at_end",  # bool
     "interruptions",  # int
+    "dropped_replies",  # int: replies dropped because a human talked while the model thought
     "llm_calls",  # int: how often the model was asked (0 = stayed out of it entirely)
     "tasks",  # list[str]: final state of the mock task tool
     "action_statuses",  # list[str]: status of each proposed action, in order
@@ -141,13 +147,16 @@ def run(data: dict[str, Any]) -> ScenarioResult:
     llm = FakeLLM(clock, latency_ms=data.get("llm_latency_ms", 300))
     tts = FakeTTS(clock)
     tool = MockTaskTool()
-    assistant = Assistant(llm, tts, {tool.name: tool}, clock)
+    speech_starts = [0]  # what the live microphone would count, as it happens
+    assistant = Assistant(llm, tts, {tool.name: tool}, clock, speech_seq=lambda: speech_starts[0])
 
     for event in data["events"]:
         if "at_ms" in event:
             clock.set(event["at_ms"])
         if event["type"] == "playback_finished":
             tts.finish()
+        if event.get("talked_over_while_thinking"):
+            llm.during_next_call = lambda: speech_starts.__setitem__(0, speech_starts[0] + 1)
         build: Any = EVENTS[event["type"]][0]
         parsed: Event = build(event)
         assistant.handle(parsed)
@@ -156,6 +165,7 @@ def run(data: dict[str, Any]) -> ScenarioResult:
         "spoken_count": len(tts.spoken),
         "speaking_at_end": tts.speaking,
         "interruptions": assistant.metrics.interruptions,
+        "dropped_replies": assistant.metrics.dropped_replies,
         "llm_calls": len(llm.calls),
         "tasks": list(tool.tasks.values()),
         "action_statuses": [a.status for a in assistant.actions.values()],

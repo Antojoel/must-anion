@@ -1,0 +1,31 @@
+{
+  "name": "wake_hyphenated_word_after_name_is_not_a_call",
+  "invariant": "wake",
+  "description": "'Red Water add-on is broken' talks about the product; 'add' is part of 'add-on', not a request.",
+  "events": [
+    {
+      "type": "heard",
+      "speaker": "bob",
+      "text": "Red Water add-on is broken."
+    },
+    {
+      "type": "heard",
+      "speaker": "bob",
+      "text": "The Red Water how-to is outdated."
+    },
+    {
+      "type": "heard",
+      "speaker": "bob",
+      "text": "I already told Red Water."
+    },
+    {
+      "type": "heard",
+      "speaker": "bob",
+      "text": "Red Water send-off party is Friday."
+    }
+  ],
+  "expect": {
+    "spoken_count": 0,
+    "llm_calls": 0
+  }
+}

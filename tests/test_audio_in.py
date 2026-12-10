@@ -138,3 +138,29 @@ def test_wav_round_trip_and_recording_wrapper(tmp_path) -> None:
     rec = RecordingTranscriber(FakeTranscriber("hi"), tmp_path / "clips")
     assert rec.transcribe(audio) == "hi"
     assert (tmp_path / "clips" / "utt-01.wav").exists()
+
+
+def test_background_stt_does_not_delay_the_next_speech_start() -> None:
+    """Review P1 #6: a slow transcription must not hold back barge-in detection."""
+    import threading
+
+    from redwater.audio_in import FRAME, Segmenter
+    from redwater.core import Heard, SpeechStarted
+
+    release = threading.Event()
+    events: list[object] = []
+
+    class SlowTranscriber:
+        def transcribe(self, audio):
+            release.wait(5)
+            return "Red Water, hello."
+
+    probs = iter([1.0] * 20 + [0.0] * 30 + [1.0] * 5)  # 2nd: too short to transcribe
+    seg = Segmenter(lambda f: next(probs), SlowTranscriber(), events.append, background_stt=True)
+    frame = np.zeros(FRAME, dtype=np.float32)
+    for _ in range(55):
+        seg.push(frame)  # returns at once even though transcription is blocked
+    assert [type(e) for e in events] == [SpeechStarted, SpeechStarted]
+    release.set()
+    seg.close()
+    assert [type(e) for e in events] == [SpeechStarted, SpeechStarted, Heard]

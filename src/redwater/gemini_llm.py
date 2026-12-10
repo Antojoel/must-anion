@@ -37,6 +37,8 @@ TRANSCRIPT_LINES = 20
 FAST_TIMEOUT_S = 6.0
 DEEP_TIMEOUT_S = 15.0
 MIN_HTTP_TIMEOUT_S = 10.0
+MIN_RETRY_S = 1.0  # no retry if less time than this is left
+RETRY_DELAY_S = 0.4  # one retry when the service is busy (503 / 429), seen live on 2026-12-10
 
 TIMEOUT_TEXT = "Sorry, that took too long. Please ask me again."
 ERROR_TEXT = "Sorry, I couldn't get an answer just now."
@@ -63,6 +65,7 @@ class CallRecord:
     model: str
     latency_ms: float
     ok: bool
+    attempts: int = 1
 
 
 class _MonotonicClock:
@@ -109,8 +112,19 @@ class GeminiLLM:
         timeout_s = self.deep_timeout_s if persona.deep else self.fast_timeout_s
         started = self.clock.now_ms()
         ok = False
+        attempts = 1
         try:
-            response = self._generate(model, persona, _prompt(request, transcript), timeout_s)
+            try:
+                response = self._generate(model, persona, _prompt(request, transcript), timeout_s)
+            except Exception as exc:
+                # Retry once if busy, within the same total time limit (review P2 #3).
+                left_s = timeout_s - (self.clock.now_ms() - started) / 1000 - RETRY_DELAY_S
+                if not _busy(exc) or left_s < MIN_RETRY_S:
+                    raise
+                log.warning("Gemini busy (%s), retrying once", type(exc).__name__)
+                attempts = 2
+                time.sleep(RETRY_DELAY_S)
+                response = self._generate(model, persona, _prompt(request, transcript), left_s)
             reply = _parse(response.text, request, persona)
             ok = True
         except TimeoutError:
@@ -119,7 +133,9 @@ class GeminiLLM:
         except Exception as exc:  # never crash the meeting
             log.warning("Gemini call failed (%s): %s: %s", model, type(exc).__name__, exc)
             reply = Reply(ERROR_TEXT, persona=persona.name)
-        self.calls.append(CallRecord(persona.name, model, self.clock.now_ms() - started, ok))
+        self.calls.append(
+            CallRecord(persona.name, model, self.clock.now_ms() - started, ok, attempts)
+        )
         return reply
 
     def _generate(self, model: str, persona: Persona, prompt: str, timeout_s: float) -> Any:
@@ -154,6 +170,13 @@ class GeminiLLM:
         if error is not None:
             raise error
         return response
+
+
+def _busy(exc: Exception) -> bool:
+    """A temporary 'overloaded / rate limited' error worth one retry."""
+    code = getattr(exc, "code", None)
+    text = str(exc)
+    return code in (429, 503) or "UNAVAILABLE" in text or "RESOURCE_EXHAUSTED" in text
 
 
 def _prompt(request: str, transcript: list[str]) -> str:

@@ -8,7 +8,7 @@ An AI meeting speaker that **speaks only when called**, **stops when interrupted
 ```bash
 make setup   # install deps with uv
 make check   # lint + tests + evals
-make run     # run the app
+make run     # Red Water live: mic + voice + Gemini (use headphones)
 make asr     # rank speech-to-text models on your saved voice clips
 ```
 
