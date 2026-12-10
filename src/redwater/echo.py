@@ -6,8 +6,8 @@ Two cheap, cross-platform layers (no macOS-only echo cancellation, so it runs on
    counts as a human starting to talk if the mic is clearly louder than the echo we expect from
    what is being played: `mic_rms > ratio * coupling * playback_rms + floor`. `coupling` (how much
    of the speaker reaches the mic) is learned while it plays, so it follows the volume and room.
-   It starts high and only learns from frames that did not pass, so it errs towards "that was
-   the echo" at first and converges within about a second of speech.
+   It starts high (1.0), then becomes the 90th percentile of the echo/playback ratio over the
+   last ~5 s of echo: robust to the echo's swings and to a person briefly under the threshold.
 2. **Self-filter (transcripts).** A transcript heard while (or just after) Red Water spoke that
    mostly repeats its own words ("Done.") is its own voice, not a person: dropped.
 
@@ -42,16 +42,17 @@ class EchoGuard:
     def __init__(
         self,
         *,
-        # A person must be this many times louder than the expected echo. Measured on a MacBook
-        # Pro (2026-12-10): echo is ~0.2x the playback level but swings a lot; at 2x, 8 echo
-        # frames in a row passed (a false barge-in); at 3x, at most 2 (the segmenter needs 4).
-        ratio: float = 3.0,
+        # A person must be this many times louder than the expected echo (the 90th percentile).
+        # Replaying recorded MacBook Pro echo (2026-12-10): 1.2 -> a run of 4 echo frames (a
+        # false barge-in), 1.5 -> at most 1 (the segmenter needs 4), 2.0 -> none.
+        ratio: float = 1.5,
         floor: float = 0.004,  # ... plus this (mic RMS, full scale 1.0)
         window_s: float = 0.3,  # playback blocks this recent can be in the mic now
         tail_s: float = 0.35,  # room echo after the last block
         recent_s: float = 2.0,  # transcripts this soon after playback are checked by the filter
         start_coupling: float = 1.0,
-        learn: float = 0.1,
+        percentile: float = 90,  # of recent echo/playback ratios = the expected echo
+        history: int = 150,  # echo frames remembered (~5 s of speech)
         said_window_s: float = 20.0,
         overlap: float = 0.6,
         clock: Callable[[], float] = time.monotonic,
@@ -59,12 +60,14 @@ class EchoGuard:
         self.ratio, self.floor = ratio, floor
         self.window_s, self.tail_s, self.recent_s = window_s, tail_s, recent_s
         self.coupling = start_coupling
-        self.learn = learn
+        self.percentile = percentile
+        self._ratios: deque[float] = deque(maxlen=history)
+        self._suspect_run = 0  # rejected frames in a row well above the expected echo
         self.said_window_s, self.overlap = said_window_s, overlap
         self.clock = clock
         self._lock = threading.Lock()
         self._blocks: deque[tuple[float, float]] = deque(maxlen=64)  # (time, playback rms)
-        self._said: deque[tuple[float, set[str]]] = deque(maxlen=8)
+        self._said: deque[tuple[float, list[str]]] = deque(maxlen=8)
         self.echo_frames = 0  # mic frames judged to be Red Water's own voice
         self.dropped = 0  # transcripts dropped as Red Water's own voice
 
@@ -76,7 +79,7 @@ class EchoGuard:
 
     def note_said(self, text: str) -> None:
         with self._lock:
-            self._said.append((self.clock(), set(_WORD.findall(text.lower()))))
+            self._said.append((self.clock(), _WORD.findall(text.lower())))
 
     # ---- asked by the mic (its thread) ----
 
@@ -96,15 +99,29 @@ class EchoGuard:
             if play is None:
                 return True
             mic = rms(frame)
-            if mic > self.ratio * self.coupling * play + self.floor:
+            expected = self.coupling * play
+            if mic > self.ratio * expected + self.floor:
+                self._suspect_run = 0
                 return True  # clearly louder than our own echo: a person
-            if play > 1e-4:  # learn the coupling from what we just judged to be echo
-                self.coupling += self.learn * (mic / play - self.coupling)
             self.echo_frames += 1
+            # Several frames in a row well above the expected echo are probably a person just
+            # under the threshold: don't learn from them (review P19 #2).
+            self._suspect_run = self._suspect_run + 1 if mic > 1.5 * expected else 0
+            if play > 1e-4 and self._suspect_run < 3:
+                self._ratios.append(mic / play)
+                if len(self._ratios) >= 10:
+                    # A high percentile, not an average: echo swings a lot, and the quiet gaps
+                    # between words must not lower the bar for its peaks (measured, see ADR).
+                    self.coupling = float(np.percentile(self._ratios, self.percentile))
             return False
 
-    def is_own_voice(self, heard: str) -> bool:
-        """A transcript that mostly repeats what Red Water just said, heard while it played."""
+    def is_own_voice(self, heard: str, started_while_playing: bool = True) -> bool:
+        """A transcript that repeats, in order, a stretch of what Red Water just said, from an
+        utterance that STARTED while it was playing. A person's answer starts after it stops,
+        so "Go ahead." after "Shall I go ahead?" is kept (review P19 #1). Callers also never
+        pass utterances that call Red Water or approve / reject / undo."""
+        if not started_while_playing:
+            return False
         now = self.clock()
         words = _WORD.findall(heard.lower())
         if not words:
@@ -116,23 +133,34 @@ class EchoGuard:
             for said_at, said in self._said:
                 if now - said_at > self.said_window_s:
                     continue
-                inside = sum(1 for w in words if _close(w, said))
-                if inside / len(words) >= self.overlap:
+                if _in_order(words, said, self.overlap):
                     self.dropped += 1
                     return True
         return False
 
 
-def _close(word: str, said: set[str]) -> bool:
+def _same(a: str, b: str) -> bool:
     """The word, or one speech-to-text could have made of it ('fried' for 'Friday')."""
-    if word in said:
-        return True
-    return len(word) >= 4 and any(
-        difflib.SequenceMatcher(None, word, s).ratio() >= 0.7 for s in said if len(s) >= 4
+    return a == b or (
+        len(a) >= 4 and len(b) >= 4 and difflib.SequenceMatcher(None, a, b).ratio() >= 0.7
     )
 
 
-def ratio_from_env(default: float = 3.0) -> float:
+def _in_order(heard: list[str], said: list[str], share: float) -> bool:
+    """Do at least `share` of the heard words match a contiguous stretch of `said`, in order?"""
+    need = max(1, round(share * len(heard)))
+    for start in range(len(said)):
+        matched, j = 0, start
+        for word in heard:
+            if j < len(said) and _same(word, said[j]):
+                matched += 1
+                j += 1
+        if matched >= need:
+            return True
+    return False
+
+
+def ratio_from_env(default: float = 1.5) -> float:
     try:
         value = float(os.environ.get("REDWATER_ECHO_RATIO", default))
     except ValueError:

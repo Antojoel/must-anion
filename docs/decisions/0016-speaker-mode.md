@@ -21,6 +21,13 @@ as a person talking (echo median 0.04, max 0.16; quiet room 0.005; playback medi
      what Red Water said (close words count: "fried" for "Friday") is dropped and shown as
      "ignored my own voice". Typed lines are never filtered.
 - Startup prints `Speaker · Mic · speaker mode`; `--mic` / `--speaker` choose devices by name.
+- **Never filtered** (review P19): typed lines, anything that calls Red Water or approves /
+  rejects / undoes, and any utterance that started after playback ended (a person's answer).
+  The guard learns the echo level slowly upwards and fast downwards, and not from runs that look
+  like a person just under the threshold, so barge-in does not get harder during a meeting.
+- **Raspberry Pi:** auto only recognises laptop/built-in speakers. The Pi's jack is called
+  "bcm2835 Headphones" and USB speakers "USB Audio Device", so on a Pi with a loudspeaker pass
+  `--speaker-mode on` (or `REDWATER_SPEAKER_MODE=on`).
 
 ## Consequences
 - Live (lead, laptop speakers): replies finish without self-interruption, the own "Done." is not

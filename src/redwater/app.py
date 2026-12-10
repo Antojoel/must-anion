@@ -20,6 +20,7 @@ import json
 import queue
 import threading
 import time
+from collections import deque
 from collections.abc import Callable
 from dataclasses import asdict, is_dataclass
 from datetime import datetime
@@ -39,6 +40,7 @@ from redwater.core import (
     SummaryRequested,
     Undo,
     strip_wake,
+    voice_decision,
 )
 from redwater.interfaces import LLM, TTS
 from redwater.tools import MockTaskTool
@@ -168,6 +170,7 @@ class App:
         self._thread: threading.Thread | None = None
         self.voices: Any = None  # a VoiceManager when the voice can be switched (P17)
         self.echo: Any = None  # an EchoGuard in speaker mode (P19); see enable_speaker_mode
+        self._echo_starts: deque[tuple[float, bool]] = deque(maxlen=50)
         self._voice_request = 0
         # Rebuilt by the core thread after every event; other threads read only this copy.
         self.latest_snapshot: dict[str, Any] = self.snapshot()
@@ -254,6 +257,11 @@ class App:
 
     # ---- input side: any thread ----
 
+    def _started_while_playing(self, ended_at: float) -> bool:
+        """Did the utterance that ended at `ended_at` start while Red Water was playing?"""
+        starts = [playing for t, playing in self._echo_starts if t <= ended_at]
+        return starts[-1] if starts else False
+
     def enable_speaker_mode(self, guard: Any) -> None:
         """No headphones: the echo guard learns what Red Water says and plays (P19)."""
         self.echo = guard
@@ -265,12 +273,17 @@ class App:
             isinstance(event, Heard)
             and event.ended_at is not None  # spoken, not typed
             and self.echo is not None
-            and self.echo.is_own_voice(event.text)
+            # A call or an approve / reject / undo is never filtered (review P19 #1).
+            and strip_wake(event.text) is None
+            and voice_decision(event.text) is None
+            and self.echo.is_own_voice(event.text, self._started_while_playing(event.ended_at))
         ):
             self.show(f"   🔇 ignored my own voice: {event.text}")
             self.publish({"type": "notice", "text": f"Ignored my own voice: “{event.text}”"})
             return
         if isinstance(event, SpeechStarted):
+            if self.echo is not None:
+                self._echo_starts.append((time.monotonic(), self.echo.playing()))
             with self._input_lock:
                 self.speech_seq = next(self._speech_starts)  # counted now, not when dequeued
                 self._start_times.append(time.monotonic())

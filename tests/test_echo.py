@@ -51,7 +51,7 @@ def test_echo_is_learned_and_ignored_but_a_louder_person_gets_through() -> None:
     g.note_playback(playback(0.3))
     assert g.allows(tone(0.12))  # a person 4x louder than the echo: barge-in still works
     g.note_playback(playback(0.3))
-    assert not g.allows(tone(0.07))  # 2.3x the echo: within the echo's own swings
+    assert not g.allows(tone(0.045))  # 1.5x the expected echo: still its own voice
     assert g.echo_frames == 41
 
 
@@ -128,29 +128,122 @@ def test_tts_reports_each_block_it_plays() -> None:
     assert tts.wait_idle(5) and blocks
 
 
-def test_app_drops_its_own_voice_but_never_typed_lines() -> None:
+def _speaker_app():
+    import time
+
     clock = FakeClock()
     tts = FakeTTS(clock)
     app = App(FakeLLM(clock), tts, show=lambda line: None)
     t = Clock()
+    t.t = time.monotonic()
     guard = EchoGuard(clock=t)
     app.enable_speaker_mode(guard)
+    return app, tts, guard, t
+
+
+def _queued(app) -> list[str]:
+    out = []
+    while not app.events.empty():
+        e = app.events.get_nowait()
+        if isinstance(e, Heard):
+            out.append(e.text)
+    return out
+
+
+def test_app_drops_its_own_voice_but_never_typed_lines() -> None:
+    import time
+
+    app, tts, guard, t = _speaker_app()
     app.step(Heard("you", "Red Water, add a task to book the room."))
     guard.note_playback(playback(0.3))
-    app.submit(Heard("room", "Book the room. Shall I go ahead?", ended_at=1.0))
+    app.submit(SpeechStarted("room"))  # a false start during playback (the echo)
+    app.submit(Heard("room", "Book the room. Shall I go ahead?", ended_at=time.monotonic()))
     app.submit(Heard("you", "Shall I go ahead?"))  # typed: always a person
-    queued = []
-    while not app.events.empty():
-        queued.append(app.events.get_nowait())
-    assert [e.text for e in queued] == ["Shall I go ahead?"]
+    assert _queued(app) == ["Shall I go ahead?"]
     assert guard.dropped == 1
+
+
+@pytest.mark.parametrize(
+    "answer",
+    ["Go ahead.", "Yes, go ahead.", "Red Water, book the room", "Book the room.", "Stop."],
+)
+def test_a_person_answering_after_playback_is_never_dropped(answer) -> None:
+    import time
+
+    app, tts, guard, t = _speaker_app()
+    guard.note_said("Create task 'Book the room'. Shall I go ahead? I stopped there.")
+    guard.note_playback(playback(0.3))
+    t.t += 1.0  # playback (and its tail) ended; the person starts answering now
+    app.submit(SpeechStarted("room"))
+    app.submit(Heard("room", answer, ended_at=time.monotonic()))
+    assert _queued(app) == [answer]
+
+
+@pytest.mark.parametrize("answer", ["Go ahead.", "Red Water, stop", "Undo that."])
+def test_calls_and_decisions_are_never_dropped_even_if_started_during_playback(answer) -> None:
+    import time
+
+    app, tts, guard, t = _speaker_app()
+    guard.note_said("Shall I go ahead? Red Water stopped. Undo that.")
+    guard.note_playback(playback(0.3))
+    app.submit(SpeechStarted("room"))
+    app.submit(Heard("room", answer, ended_at=time.monotonic()))
+    assert _queued(app) == [answer]
+
+
+def test_words_out_of_order_are_not_an_echo() -> None:
+    g = EchoGuard(clock=Clock())
+    g.note_said("Shall I go ahead and book the room?")
+    g.note_playback(playback(0.3))
+    assert g.is_own_voice("go ahead and book the room")
+    assert not g.is_own_voice("the room book ahead go")
+
+
+def test_a_person_just_under_the_threshold_does_not_raise_it() -> None:
+    clock = Clock()
+    g = EchoGuard(clock=clock)
+    for _ in range(40):  # learn the echo: mic hears 10% of playback
+        g.note_playback(playback(0.3))
+        g.allows(tone(0.03))
+        clock.t += 0.032
+    before = g.coupling
+    for _ in range(31):  # a person at ~2.8x the echo for 1 s
+        g.note_playback(playback(0.3))
+        g.allows(tone(0.085))
+        clock.t += 0.032
+    assert g.coupling <= before * 1.15
+    g.note_playback(playback(0.3))
+    assert g.allows(tone(0.12))  # 4x: still gets through
+
+
+def test_speaker_mode_end_to_end_echo_never_stops_it_a_person_does() -> None:
+    """playback -> on_block -> guard; mic frames -> Segmenter(gate) -> App -> TTS stop."""
+    app, tts, guard, t = _speaker_app()
+
+    class Txt:
+        def transcribe(self, audio):
+            return "wait"
+
+    seg = Segmenter(lambda f: 1.0, Txt(), app.submit, gate=guard.allows)
+    app.step(Heard("you", "Red Water, tell me about the plan."))
+    assert tts.speaking
+    for _ in range(60):  # 2 s of Red Water's echo in the mic
+        guard.note_playback(playback(0.3))
+        seg.push(tone(0.03))
+        t.t += 0.032
+    assert tts.speaking and app.assistant.metrics.interruptions == 0
+    for _ in range(6):  # a person, clearly louder
+        guard.note_playback(playback(0.3))
+        seg.push(tone(0.2))
+        t.t += 0.032
+    assert not tts.speaking and app.assistant.metrics.interruptions == 1
 
 
 def test_ratio_from_env(monkeypatch) -> None:
     from redwater.echo import ratio_from_env
 
-    monkeypatch.setenv("REDWATER_ECHO_RATIO", "4")
-    assert ratio_from_env() == 4
+    monkeypatch.setenv("REDWATER_ECHO_RATIO", "2")
+    assert ratio_from_env() == 2
     for bad in ("x", "0", "-1"):
         monkeypatch.setenv("REDWATER_ECHO_RATIO", bad)
-        assert ratio_from_env() == 3.0
+        assert ratio_from_env() == 1.5

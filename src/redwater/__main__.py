@@ -208,14 +208,27 @@ def pick_devices(mic: str | None, speaker: str | None, setting: str | None) -> b
     def find(name: str | None, kind: str) -> int | None:
         if not name:
             return None
-        for i, d in enumerate(sd.query_devices()):
-            if name.lower() in d["name"].lower() and d[f"max_{kind}_channels"] > 0:
-                return i
-        raise SystemExit(f"No {kind} device matching '{name}'. Devices:\n{sd.query_devices()}")
+        hits = [
+            i
+            for i, d in enumerate(sd.query_devices())
+            if name.lower() in d["name"].lower() and d[f"max_{kind}_channels"] > 0
+        ]
+        if not hits:
+            raise SystemExit(f"No {kind} device matching '{name}'. Devices:\n{sd.query_devices()}")
+        if len(hits) > 1:
+            names = ", ".join(sd.query_devices(i)["name"] for i in hits)
+            print(f"'{name}' matches several {kind} devices ({names}); using the first", flush=True)
+        return hits[0]
 
     sd.default.device = (find(mic, "input"), find(speaker, "output"))
-    out_name = sd.query_devices(kind="output")["name"]
-    in_name = sd.query_devices(kind="input")["name"]
+    try:
+        out_name = sd.query_devices(kind="output")["name"]
+        in_name = sd.query_devices(kind="input")["name"]
+    except sd.PortAudioError as err:  # e.g. a headless Pi, or a Bluetooth device just gone
+        raise SystemExit(
+            f"No default audio device ({err}). Pick one with --mic / --speaker. Devices:\n"
+            f"{sd.query_devices()}"
+        ) from err
     on = speaker_mode_for(out_name, setting or os.getenv("REDWATER_SPEAKER_MODE") or "auto")
     print(
         f"Speaker: {out_name} · Mic: {in_name} · speaker mode: {'on' if on else 'off'}", flush=True
