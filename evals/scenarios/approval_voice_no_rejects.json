@@ -1,0 +1,28 @@
+{
+  "name": "approval_voice_no_rejects",
+  "invariant": "approval",
+  "description": "'No, cancel that' right after asking rejects; nothing runs.",
+  "events": [
+    {
+      "at_ms": 0,
+      "type": "heard",
+      "speaker": "alice",
+      "text": "Red Water, add a task to book the room for Friday."
+    },
+    {
+      "at_ms": 2000,
+      "type": "heard",
+      "speaker": "alice",
+      "text": "Cancel that."
+    },
+    {
+      "type": "approve"
+    }
+  ],
+  "expect": {
+    "tasks": [],
+    "action_statuses": [
+      "rejected"
+    ]
+  }
+}

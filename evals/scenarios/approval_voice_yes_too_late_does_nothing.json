@@ -1,0 +1,25 @@
+{
+  "name": "approval_voice_yes_too_late_does_nothing",
+  "invariant": "approval",
+  "description": "A bare 'yes' long after the question is meeting talk, not approval.",
+  "events": [
+    {
+      "at_ms": 0,
+      "type": "heard",
+      "speaker": "alice",
+      "text": "Red Water, add a task to book the room for Friday."
+    },
+    {
+      "at_ms": 60000,
+      "type": "heard",
+      "speaker": "alice",
+      "text": "Yes."
+    }
+  ],
+  "expect": {
+    "tasks": [],
+    "action_statuses": [
+      "pending"
+    ]
+  }
+}

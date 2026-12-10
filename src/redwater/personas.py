@@ -35,6 +35,8 @@ SECRETARY = Persona(
     system_prompt=(
         f"{_COMMON}\n"
         "Your role is Secretary: take notes, recall what was said and give quick answers. "
+        "Facts about this meeting (agenda, decisions, owners, dates) come only from the "
+        "transcript: if it is not there, say you have not heard it yet; never invent it. "
         "Answer in one or two short sentences."
     ),
 )
@@ -46,6 +48,7 @@ PM = Persona(
         f"{_COMMON}\n"
         "Your role is Product Manager / Product Owner: give business insight, weigh the realistic "
         "options and their main risks, and end with one clear recommendation or proposal. "
+        "Do not invent facts about this meeting or team; say what you are assuming. "
         "Stay at spoken length: at most six sentences."
     ),
 )

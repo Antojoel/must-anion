@@ -263,3 +263,113 @@ def test_typed_request_replaces_what_red_water_was_saying() -> None:
     run(app, Heard("you", "Red Water, and then?"))
     assert tts.spoken == ["Answer to: what is next?", "Answer to: and then?"]
     assert len(tts.stopped_at_ms) == 1
+
+
+# ---- P12: from the lead's live test ----
+
+
+@pytest.mark.parametrize(
+    "text, expected",
+    [
+        ("Should we ship on Friday Redwater?", "Should we ship on Friday?"),
+        ("should be shipped on Friday, Redwater.", "should be shipped on Friday?"),
+        ("Should be shift on Friday, red water.", "Should be shift on Friday?"),
+        ("What's next Red Water?", "What's next?"),
+        ("I saw it on Red Water.", None),
+        ("I saw it on Red Water", None),
+        ("Did the team like Red Water", None),  # no comma, no "?": not set apart
+    ],
+)
+def test_live_trailing_calls(text: str, expected: str | None) -> None:
+    assert strip_wake(text) == expected
+
+
+@pytest.mark.parametrize(
+    "text, decision",
+    [
+        ("Yes.", "approve"),
+        ("Yes, go ahead.", "approve"),
+        ("Okay do it", "approve"),
+        ("go ahead please", "approve"),
+        ("No.", "reject"),
+        ("Cancel that.", "reject"),
+        ("Never mind.", "reject"),
+        ("Undo that.", "undo"),
+        ("Take it back.", "undo"),
+        ("Yes, I think the budget is fine.", None),
+        ("No idea what you mean.", None),
+        ("Undo the last three commits on main", None),
+    ],
+)
+def test_voice_decision(text: str, decision: str | None) -> None:
+    from redwater.core import voice_decision
+
+    assert voice_decision(text) == decision
+
+
+def test_voice_yes_through_the_app() -> None:
+    app, tts, _, shown = make_app()
+    run(app, Heard("room", "Red Water, add a task to book the room."), Heard("room", "Yes."))
+    assert list(app.tool.tasks.values()) == ["book the room"]
+    assert any("✅ action #1 executed" in line for line in shown)
+
+
+# ---- review P12: negatives ----
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "What do you think of Red Water?",
+        "Should we demo Red Water?",
+        "Are we still using Red Water?",
+        "Who built Red Water?",
+        "Let's go with red water?",
+        "Do people like Red Water?",
+        "Is anyone testing Red Water?",
+    ],
+)
+def test_questions_about_red_water_are_not_calls(text: str) -> None:
+    assert strip_wake(text) is None
+
+
+@pytest.mark.parametrize(
+    "text", ["Okay.", "Yeah.", "Sure.", "Yeah, yeah.", "Okay thanks.", "No.", "Nope."]
+)
+def test_filler_never_approves_or_rejects(text: str) -> None:
+    app, _, _, _ = make_app()
+    run(app, Heard("alice", "Red Water, add a task to book the room."), Heard("bob", text))
+    assert app.tool.tasks == {}
+    assert [a.status for a in app.assistant.actions.values()] == ["pending"]
+
+
+def test_bare_yes_after_red_water_said_something_else_does_nothing() -> None:
+    app, _, _, _ = make_app()
+    run(
+        app,
+        Heard("alice", "Red Water, add a task to book the room."),
+        Heard("alice", "Red Water, what is next?"),
+        Heard("alice", "Yes."),
+    )
+    assert app.tool.tasks == {}
+
+
+@pytest.mark.parametrize(
+    "text", ["Go ahead, Red Water.", "Yes, Red Water.", "Okay Red Water, do it"]
+)
+def test_addressed_approval_with_name_at_the_end(text: str) -> None:
+    app, _, _, _ = make_app()
+    run(app, Heard("alice", "Red Water, add a task to book the room."))
+    run(app, Heard("alice", "Red Water, what is next?"))  # window closed: must be addressed
+    run(app, Heard("alice", text))
+    assert list(app.tool.tasks.values()) == ["book the room"]
+
+
+def test_addressed_no_rejects() -> None:
+    app, _, _, _ = make_app()
+    run(
+        app,
+        Heard("alice", "Red Water, add a task to book the room."),
+        Heard("alice", "No, Red Water."),
+    )
+    assert [a.status for a in app.assistant.actions.values()] == ["rejected"]

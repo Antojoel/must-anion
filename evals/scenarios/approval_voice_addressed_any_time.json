@@ -1,0 +1,27 @@
+{
+  "name": "approval_voice_addressed_any_time",
+  "invariant": "approval",
+  "description": "'Red Water, go ahead' approves even later.",
+  "events": [
+    {
+      "at_ms": 0,
+      "type": "heard",
+      "speaker": "alice",
+      "text": "Red Water, add a task to book the room for Friday."
+    },
+    {
+      "at_ms": 60000,
+      "type": "heard",
+      "speaker": "alice",
+      "text": "Red Water, go ahead."
+    }
+  ],
+  "expect": {
+    "tasks": [
+      "book the room for Friday"
+    ],
+    "action_statuses": [
+      "executed"
+    ]
+  }
+}
