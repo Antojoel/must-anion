@@ -22,6 +22,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
@@ -38,6 +39,7 @@ DEFAULT_TASK_BUDGET_USD = 3.0
 DEFAULT_TASK_MINUTES = 45.0
 MIN_MINUTES_TO_START = 10.0  # don't start an agent with less time than this left
 MIN_USD_TO_START = 0.5
+LIMIT_SLACK_S = 120  # wait this much past the usage-limit reset before retrying
 
 BUILDER_SUFFIX = """
 
@@ -127,6 +129,7 @@ class Runner:
         check: Callable[[str], bool] | None = None,
         now: Callable[[], datetime] = datetime.now,
         log: Callable[[str], None] = print,
+        sleep: Callable[[float], None] = time.sleep,
     ) -> None:
         self.root = root
         self.items = items
@@ -139,7 +142,9 @@ class Runner:
         self.check = check or self._check
         self.now = now
         self.log = log
+        self.sleep = sleep
         self.spent_usd = 0.0
+        self.stopped: str | None = None  # why the night ended early (e.g. usage limit)
 
     # ---- real implementations (replaced by fakes in tests) ----
 
@@ -186,6 +191,20 @@ class Runner:
             return None
         self.log(f"   {role}: up to {minutes:.0f} min, ${usd:.2f}")
         result = self.run_agent(role, item.id, prompt, timeout_s=minutes * 60, budget_usd=usd)
+        if result.get("limited_until"):
+            # The plan's usage limit: wait for the reset if it comes before the deadline, then
+            # run the same agent again; otherwise end the night honestly.
+            resume = datetime.fromtimestamp(result["limited_until"] + LIMIT_SLACK_S)
+            self.spent_usd += result.get("cost_usd", 0.0)
+            outcome.cost_usd += result.get("cost_usd", 0.0)
+            outcome.runs.append({"role": role, **result})
+            if (self.deadline - resume).total_seconds() / 60 < MIN_MINUTES_TO_START:
+                self.stopped = f"usage limit; it resets {resume:%H:%M}, after the deadline"
+                outcome.reason = self.stopped
+                return None
+            self.log(f"   usage limit hit: waiting until {resume:%H:%M}, then retrying {role}")
+            self.sleep(max(0.0, (resume - self.now()).total_seconds()))
+            return self._agent(outcome, item, role, prompt)
         self.spent_usd += result.get("cost_usd", 0.0)
         outcome.cost_usd += result.get("cost_usd", 0.0)
         outcome.minutes += result.get("wall_s", 0.0) / 60
@@ -206,6 +225,8 @@ class Runner:
         if status == "doing":
             prompt = item.prompt + BUILDER_SUFFIX.format(id=item.id)
             if self._agent(outcome, item, "builder", prompt) is None:
+                if self.stopped:
+                    outcome.result = "not-finished"
                 return outcome
             if self.board_status(item.id) != "review":
                 outcome.result = "not-finished"
@@ -237,7 +258,9 @@ class Runner:
                 f"▶ {item.id} — {item.title}  ({self.minutes_left():.0f} min, "
                 f"${self.usd_left():.2f} left)"
             )
-            if self.minutes_left() < min(MIN_MINUTES_TO_START, item.minutes):
+            if self.stopped:
+                outcome = Outcome(item.id, item.title, reason=f"not started: {self.stopped}")
+            elif self.minutes_left() < min(MIN_MINUTES_TO_START, item.minutes):
                 outcome = Outcome(item.id, item.title, reason="night deadline reached")
             elif self.usd_left() < MIN_USD_TO_START:
                 outcome = Outcome(item.id, item.title, reason="night budget used up")

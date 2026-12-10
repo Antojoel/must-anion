@@ -24,6 +24,9 @@ or merge broken work, so the run needs hard limits and must leave every decision
   scans the script for merge/push. The lead merges in the morning with `task.py merge`, which
   still requires APPROVE and a green `make check`.
 - **A failing task never stops the queue**; it is reported with the reason.
+- **Plan usage limit** (found on the day: a reviewer stopped with "hit your 5-hour limit"): the
+  agent trace's `rate_limit_event` says when it resets. The runner waits until then and retries
+  the same agent, if that is before the deadline; otherwise it ends the night and says why.
 - **Morning report:** `reports/overnight-latest.md`, with a copy committed to `docs/overnight/` as
   evidence: per task the result (ready / changes / check-failed / not-finished / error /
   skipped), verdict, check, agent runs, time and cost, then "what to do this morning".

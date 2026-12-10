@@ -220,3 +220,69 @@ def test_a_short_per_run_limit_is_not_mistaken_for_the_deadline() -> None:
     item = overnight.QueueItem("P8", "short", "do it", minutes=5)
     [out] = w.runner([item]).run()
     assert out.result == "ready" and w.calls[0][2] == 5 * 60
+
+
+def limited_world(reset_in_min: float) -> tuple[World, list[float]]:
+    """The first agent call hits the plan's usage limit; it resets `reset_in_min` later."""
+    w = World({"P7": "todo", "P8": "todo"}, {"P7": ["APPROVE"], "P8": ["APPROVE"]})
+    slept: list[float] = []
+    real = w.run_agent
+    state = {"first": True}
+
+    def run_agent(role, task_id, prompt, *, timeout_s, budget_usd):
+        if state["first"]:
+            state["first"] = False
+            w.calls.append((task_id, role + "-limited", timeout_s, budget_usd))
+            reset = w.now + timedelta(minutes=reset_in_min)
+            return {
+                "exit": 1,
+                "cost_usd": 0.0,
+                "wall_s": 1,
+                "timed_out": False,
+                "record": "r",
+                "reply": "You've hit your limit",
+                "limited_until": reset.timestamp(),
+            }
+        return real(role, task_id, prompt, timeout_s=timeout_s, budget_usd=budget_usd)
+
+    w.run_agent = run_agent  # type: ignore[method-assign]
+    return w, slept
+
+
+def test_usage_limit_waits_for_the_reset_then_retries() -> None:
+    w, slept = limited_world(reset_in_min=60)
+
+    def sleep(seconds: float) -> None:
+        slept.append(seconds)
+        w.now += timedelta(seconds=seconds)
+
+    r = w.runner(items("P7", "P8"))
+    r.sleep = sleep
+    outs = r.run()
+    assert slept and 60 * 60 <= slept[0] <= 60 * 60 + overnight.LIMIT_SLACK_S + 1
+    assert [c[1] for c in w.calls[:3]] == ["builder-limited", "builder", "reviewer"]
+    assert [o.result for o in outs] == ["ready", "ready"]
+
+
+def test_usage_limit_resetting_after_the_deadline_ends_the_night_honestly() -> None:
+    w, slept = limited_world(reset_in_min=600)
+    r = w.runner(items("P7", "P8"), hours=3)
+    r.sleep = slept.append
+    outs = r.run()
+    assert slept == []  # no point waiting
+    assert outs[0].result == "not-finished" and "usage limit" in outs[0].reason
+    assert outs[1].result == "skipped" and "usage limit" in outs[1].reason
+    assert [c[1] for c in w.calls] == ["builder-limited"]  # nothing else was started
+
+
+def test_agent_trace_reports_the_usage_limit() -> None:
+    import agent
+
+    lines = [
+        '{"type": "rate_limit_event", "rate_limit_info": {"status": "rejected", '
+        '"resetsAt": 1796908800}}\n',
+        '{"type": "result", "result": "You have hit your limit", "total_cost_usd": 0}\n',
+    ]
+    assert agent.parse_events(lines)["limited_until"] == 1796908800.0
+    ok = ['{"type": "rate_limit_event", "rate_limit_info": {"status": "allowed"}}\n']
+    assert agent.parse_events(ok)["limited_until"] is None

@@ -73,7 +73,7 @@ def short_input(tool: str, data: dict[str, Any], cwd: Path) -> str:
 
 def parse_events(lines: list[str]) -> dict[str, Any]:
     """Pull model, tool calls, final reply and stats out of a stream-json trace."""
-    out: dict[str, Any] = {"model": "?", "calls": [], "result": None}
+    out: dict[str, Any] = {"model": "?", "calls": [], "result": None, "limited_until": None}
     by_id: dict[str, dict[str, Any]] = {}
     for line in lines:
         try:
@@ -98,6 +98,11 @@ def parse_events(lines: list[str]) -> dict[str, Any]:
                         call["error"] = True
         elif kind == "result":
             out["result"] = event
+        elif kind == "rate_limit_event":
+            # The plan's usage limit was hit: the run did nothing; it resets at resetsAt (epoch s).
+            info = event.get("rate_limit_info") or {}
+            if info.get("status") == "rejected" and info.get("resetsAt"):
+                out["limited_until"] = float(info["resetsAt"])
     return out
 
 
@@ -303,6 +308,7 @@ def run_agent(
         "cost_usd": float(result.get("total_cost_usd") or 0.0),
         "wall_s": round(meta["wall_ms"] / 1000, 1),
         "reply": result.get("result") or "(no final reply)",
+        "limited_until": parsed["limited_until"],  # epoch s if the usage limit stopped the run
         "record": str(stem.relative_to(root)) + ".md",
     }
 

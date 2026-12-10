@@ -5,16 +5,6 @@
 run**), then the builder's prompt. The runner adds the unattended-run rules to every prompt.
 The lead edits this file on `main` before starting a night; finished tasks are skipped.
 
-## P7 — Meeting summary
-minutes: 45
-Build P7. "Red Water, summarise the meeting" (and a Summary button in the web page, and `/m` in
-the terminal) gives a short spoken summary and a full one on screen: decisions, action items with
-owners (actions proposed/approved/done count; mention undone ones), open questions. Use the
-current persona's LLM (core stays pure: the LLM call goes through the existing interface, with a
-fake in tests). The summary is also written at the end of the session to
-reports/sessions/<id>-summary.md. Spoken part at most 3 sentences. Invariants: it speaks only
-because it was called; barge-in stops it like any reply. Tests + one eval.
-
 ## P8 — Measurements report
 Build P8. `make metrics` (scripts/metrics.py) reads reports/sessions/*.jsonl and the latest eval
 run and writes reports/metrics-latest.md: reply latency p50/p95 per persona and model,
