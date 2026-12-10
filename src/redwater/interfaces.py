@@ -9,6 +9,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
+import numpy as np
+
 
 @dataclass(frozen=True)
 class ActionProposal:
@@ -40,6 +42,43 @@ class TTS(Protocol):
     def speak(self, text: str) -> None: ...
 
     def stop(self) -> None: ...
+
+
+class Synthesiser(Protocol):
+    @property
+    def sample_rate(self) -> int:
+        """Rate of the audio in Hz. Valid once `synthesize` has returned."""
+        ...
+
+    def synthesize(self, sentence: str) -> np.ndarray:
+        """Mono int16 audio for one sentence."""
+        ...
+
+
+class AudioSink(Protocol):
+    """One utterance's output stream. Used from a single thread, except `mute`."""
+
+    @property
+    def latency_s(self) -> float:
+        """How long written audio can still be sounding after `write` returns."""
+        ...
+
+    def write(self, block: np.ndarray) -> None: ...
+
+    def mute(self) -> float:
+        """Silence the output now, discarding buffered audio. Thread-safe and non-blocking.
+
+        Returns the estimated seconds until the speaker is actually silent.
+        """
+        ...
+
+    def close(self) -> None:
+        """Play out what is buffered, then release the device."""
+        ...
+
+    def abort(self) -> None:
+        """Discard what is buffered and release the device. May take ~100 ms."""
+        ...
 
 
 class Tool(Protocol):
