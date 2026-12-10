@@ -2,7 +2,13 @@
 
 _Update at the end of every work session (human or agent). Newest state on top._
 
-## Current state — 2026-12-10, after E5 (merged)
+## Current state — 2026-12-10, after E12 (merged)
+
+- Every agent run goes through `scripts/agent.py run <role> <ID> "<prompt>"`: full trace +
+  transcript in `docs/agent-runs/<ID>/`, committed on `main`. `docs/reviews/INDEX.md` shows every
+  review round. E2–E5 reviewer replies imported. Task worktrees now in `../must-anion-wt/<ID>`.
+
+## Earlier — after E5 (merged)
 
 - Core logic in `src/redwater/core.py` (wake / interrupt / approval) behind interfaces with fakes;
   mock task tool with undo. 17 JSON scenarios in `evals/scenarios/` (add a file = add an eval).
