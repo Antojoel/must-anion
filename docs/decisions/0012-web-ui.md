@@ -16,6 +16,11 @@ It must run on a Mac now and a Raspberry Pi later, with no build step.
 - The App publishes structured messages (`heard`, `said`, `stopped`, `state`, `action`, `model`,
   `metrics`, `notice`); a browser that connects gets a snapshot + recent history.
 - **Bound to 127.0.0.1 only**: the page can approve actions, so it is not on the network.
+- **Other pages in the same browser are kept out** (review P9 found a site could propose and
+  approve): every request must have `Host` 127.0.0.1/localhost:port (DNS rebinding), a POST with
+  an `Origin` must be this page's own, and commands must be `application/json` (forms and
+  text/plain can be sent cross-site without a preflight; JSON cannot). Bad ids are refused, not
+  treated as "the latest". A browser that stops reading is dropped, never blocking the meeting.
 - `make run` opens it; `--no-web` / `--no-browser` / `--port` to change that.
 
 ## Consequences

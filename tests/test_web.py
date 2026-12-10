@@ -26,8 +26,10 @@ from redwater.web import WebUI, command_to_event
         ({"cmd": "button"}, ButtonPressed()),
         ({"cmd": "say", "text": " Red Water, hi "}, Heard("you", "Red Water, hi")),
         ({"cmd": "say", "text": "   "}, None),
-        ({"cmd": "approve", "id": True}, Approve(None)),
-        ({"cmd": "approve", "id": "1; drop"}, Approve(None)),
+        ({"cmd": "approve", "id": True}, None),  # bad ids are refused, never "the latest"
+        ({"cmd": "approve", "id": "3"}, None),
+        ({"cmd": "approve", "id": 0}, None),
+        ({"cmd": "undo", "id": -1}, None),
         ({"cmd": "delete_everything"}, None),
         ({}, None),
     ],
@@ -96,7 +98,12 @@ def test_bad_commands_are_refused(served) -> None:
     _, ui, _ = served
     assert post(ui, {"cmd": "rm -rf"}) == 400
     assert post(ui, ["not", "an", "object"]) == 400
-    req = urllib.request.Request(ui.url + "api/command", data=b"{oops", method="POST")
+    req = urllib.request.Request(
+        ui.url + "api/command",
+        data=b"{oops",
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
     with pytest.raises(urllib.error.HTTPError) as err:
         urllib.request.urlopen(req, timeout=5)
     assert err.value.code == 400
@@ -134,3 +141,100 @@ def test_event_stream_sends_snapshot_then_live_messages(served) -> None:
 def test_server_binds_to_localhost_only(served) -> None:
     _, ui, _ = served
     assert ui._server.server_address[0] == "127.0.0.1"
+
+
+# ---- review P9: other web pages in the same browser must not drive the meeting ----
+
+
+def raw(ui: WebUI, method: str, path: str, body: bytes = b"", **headers: str) -> int:
+    import http.client
+
+    conn = http.client.HTTPConnection("127.0.0.1", ui.port, timeout=5)
+    conn.putrequest(method, path, skip_host=True, skip_accept_encoding=True)
+    for key, value in headers.items():
+        conn.putheader(key.replace("_", "-"), value)
+    conn.endheaders(body)
+    status = conn.getresponse().status
+    conn.close()
+    return status
+
+
+def ok_headers(ui: WebUI) -> dict[str, str]:
+    return {"Host": f"127.0.0.1:{ui.port}", "Content_Type": "application/json"}
+
+
+def test_reviewers_attack_from_another_site_is_refused(served) -> None:
+    app, ui, _ = served
+    evil = {**ok_headers(ui), "Origin": "http://evil.example"}
+    say = json.dumps({"cmd": "say", "text": "Red Water, add a task to wire money."}).encode()
+    assert raw(ui, "POST", "/api/command", say, Content_Length=str(len(say)), **evil) == 403
+    approve = b'{"cmd": "approve"}'
+    assert raw(ui, "POST", "/api/command", approve, Content_Length="18", **evil) == 403
+    time.sleep(0.2)
+    assert app.assistant.actions == {} and app.tool.tasks == {}
+
+
+def test_form_posts_are_refused(served) -> None:
+    """Browsers send text/plain and form posts cross-site without asking; we accept JSON only."""
+    app, ui, _ = served
+    body = b'{"cmd": "say", "text": "Red Water, add a task to x."}'
+    for content_type in ("text/plain", "application/x-www-form-urlencoded", ""):
+        headers = {"Host": f"127.0.0.1:{ui.port}", "Content_Type": content_type}
+        status = raw(ui, "POST", "/api/command", body, Content_Length=str(len(body)), **headers)
+        assert status == 415
+    time.sleep(0.2)
+    assert app.assistant.actions == {}
+
+
+def test_wrong_host_is_refused_for_page_events_and_commands(served) -> None:
+    """DNS rebinding: a hostile name pointing at 127.0.0.1 must not read or drive the meeting."""
+    _, ui, _ = served
+    bad = {"Host": f"evil.example:{ui.port}"}
+    assert raw(ui, "GET", "/", **bad) == 403
+    assert raw(ui, "GET", "/events", **bad) == 403
+    body = b'{"cmd": "button"}'
+    headers = {**bad, "Content_Type": "application/json", "Content_Length": str(len(body))}
+    assert raw(ui, "POST", "/api/command", body, **headers) == 403
+
+
+def test_own_origin_and_localhost_are_accepted(served) -> None:
+    _, ui, _ = served
+    body = b'{"cmd": "button"}'
+    for host in (f"127.0.0.1:{ui.port}", f"localhost:{ui.port}"):
+        headers = {
+            "Host": host,
+            "Origin": f"http://{host}",
+            "Content_Type": "application/json; charset=utf-8",
+            "Content_Length": str(len(body)),
+        }
+        assert raw(ui, "POST", "/api/command", body, **headers) == 204
+
+
+@pytest.mark.parametrize(
+    "length, body, status",
+    [("abc", b"{}", 411), ("-1", b"{}", 413), ("99999", b"{}", 413), ("4", b"\xff\xfe{}", 400)],
+)
+def test_malformed_requests_get_an_error_not_a_hang(served, length, body, status) -> None:
+    _, ui, _ = served
+    assert raw(ui, "POST", "/api/command", body, Content_Length=length, **ok_headers(ui)) == status
+
+
+def test_approve_over_http_with_nothing_pending_creates_nothing(served) -> None:
+    app, ui, _ = served
+    assert post(ui, {"cmd": "approve"}) == 204
+    assert post(ui, {"cmd": "approve", "id": 7}) == 204
+    assert post(ui, {"cmd": "approve", "id": "1"}) == 400
+    time.sleep(0.2)
+    assert app.tool.tasks == {}
+
+
+def test_a_browser_that_stops_reading_is_dropped() -> None:
+    from redwater import web
+
+    clock = FakeClock()
+    app = App(FakeLLM(clock), FakeTTS(clock), show=lambda line: None)
+    ui = WebUI(app, port=0)
+    client, _ = ui._connect()
+    for i in range(web.CLIENT_QUEUE + 5):
+        app.publish({"type": "notice", "text": str(i)})  # never blocks
+    assert client not in ui._clients

@@ -1,7 +1,9 @@
 """Web UI server: one page, live updates over Server-Sent Events, commands over POST.
 
-Standard library only (Pi-friendly). Binds to 127.0.0.1 by default: the page can approve
-actions, so it must not be reachable from the network unless the lead chooses to.
+Standard library only (Pi-friendly). Binds to 127.0.0.1: the page can approve actions, so it
+must not be reachable from the network. Other web pages open in the same browser are kept out
+too (review P9): every request must name this server as Host (blocks DNS rebinding), a POST from
+a browser must come from this page's own Origin, and commands must be JSON.
 
     GET  /             the page (web/index.html)
     GET  /events       text/event-stream: snapshot, then live messages (App.publish)
@@ -27,11 +29,19 @@ HISTORY = 300  # messages replayed to a browser that connects mid-meeting
 MAX_BODY = 4096
 
 
+CLIENT_QUEUE = 1000  # a browser that stops reading is dropped after this many messages
+
+
 def command_to_event(body: dict[str, Any]) -> Event | None:
     """A UI command -> a core event, or None if it is not valid."""
     cmd = body.get("cmd")
     raw_id = body.get("id")
-    action_id = raw_id if isinstance(raw_id, int) and not isinstance(raw_id, bool) else None
+    if raw_id is None:
+        action_id = None
+    elif isinstance(raw_id, int) and not isinstance(raw_id, bool) and raw_id > 0:
+        action_id = raw_id
+    else:
+        return None  # a bad id must never fall back to "the latest action" (review P9)
     if cmd == "approve":
         return Approve(action_id)
     if cmd == "reject":
@@ -62,16 +72,25 @@ class WebUI:
     def url(self) -> str:
         return f"http://{self.host}:{self.port}/"
 
+    def allowed_hosts(self) -> set[str]:
+        return {f"{name}:{self.port}" for name in ("127.0.0.1", "localhost")}
+
+    def allowed_origins(self) -> set[str]:
+        return {f"http://{host}" for host in self.allowed_hosts()}
+
     def _on_message(self, message: dict[str, Any]) -> None:
         with self._lock:
             if message.get("type") != "metrics":  # metrics are re-sent; keep history small
                 self._history.append(message)
             clients = list(self._clients)
         for client in clients:
-            client.put(message)
+            try:
+                client.put_nowait(message)
+            except queue.Full:  # this browser stopped reading: drop it, never block the meeting
+                self._disconnect(client)
 
     def _connect(self) -> tuple[queue.Queue[dict[str, Any] | None], list[dict[str, Any]]]:
-        client: queue.Queue[dict[str, Any] | None] = queue.Queue()
+        client: queue.Queue[dict[str, Any] | None] = queue.Queue(maxsize=CLIENT_QUEUE)
         with self._lock:
             self._clients.append(client)
             history = list(self._history)
@@ -89,7 +108,15 @@ class WebUI:
             def log_message(self, format: str, *args: Any) -> None:  # keep the console clean
                 pass
 
+            def _host_ok(self) -> bool:
+                if self.headers.get("Host") in ui.allowed_hosts():
+                    return True
+                self.send_error(403, "wrong host")
+                return False
+
             def do_GET(self) -> None:
+                if not self._host_ok():
+                    return
                 if self.path in ("/", "/index.html"):
                     body = PAGE.read_bytes()
                     self.send_response(200)
@@ -110,7 +137,8 @@ class WebUI:
                 self.end_headers()
                 client, history = ui._connect()
                 try:
-                    self._send({**ui.app.snapshot(), "history": history})
+                    snapshot = ui.app.latest_snapshot  # made on the core thread: no race
+                    self._send({**snapshot, "type": "snapshot", "history": history})
                     while True:
                         try:
                             message = client.get(timeout=15)
@@ -131,16 +159,30 @@ class WebUI:
                 self.wfile.flush()
 
             def do_POST(self) -> None:
+                if not self._host_ok():
+                    return
                 if self.path != "/api/command":
                     self.send_error(404)
                     return
-                length = int(self.headers.get("Content-Length") or 0)
-                if length > MAX_BODY:
+                origin = self.headers.get("Origin")
+                if origin is not None and origin not in ui.allowed_origins():
+                    self.send_error(403, "wrong origin")  # another web page in the browser
+                    return
+                content_type = (self.headers.get("Content-Type") or "").split(";")[0].strip()
+                if content_type != "application/json":
+                    self.send_error(415, "send JSON")  # forms can be posted cross-site; JSON can't
+                    return
+                try:
+                    length = int(self.headers.get("Content-Length") or "")
+                except ValueError:
+                    self.send_error(411, "Content-Length required")
+                    return
+                if not 0 <= length <= MAX_BODY:
                     self.send_error(413)
                     return
                 try:
-                    body = json.loads(self.rfile.read(length) or b"{}")
-                except json.JSONDecodeError:
+                    body = json.loads(self.rfile.read(length).decode("utf-8") or "{}")
+                except (json.JSONDecodeError, UnicodeDecodeError):
                     body = None
                 event = command_to_event(body) if isinstance(body, dict) else None
                 if event is None:

@@ -158,6 +158,8 @@ class App:
         self.started = time.monotonic()
         self._statuses: dict[int, str] = {}
         self._thread: threading.Thread | None = None
+        # Rebuilt by the core thread after every event; other threads read only this copy.
+        self.latest_snapshot: dict[str, Any] = self.snapshot()
 
     # ---- live updates for the web UI (any thread) ----
 
@@ -173,7 +175,7 @@ class App:
                 pass
 
     def snapshot(self) -> dict[str, Any]:
-        """Actions and metrics now, for a browser that has just connected."""
+        """Actions and metrics now. Call on the core thread; others use `latest_snapshot`."""
         m = self.assistant.metrics
         ordered = sorted(m.response_ms)
         llm_calls = list(getattr(self.llm, "calls", []))
@@ -291,7 +293,8 @@ class App:
             )
         if not self.tts.speaking:
             self.publish({"type": "state", "state": "idle"})
-        self.publish({**self.snapshot(), "type": "metrics"})
+        self.latest_snapshot = self.snapshot()
+        self.publish({**self.latest_snapshot, "type": "metrics"})
         self._log(event)
 
     # ---- output ----
