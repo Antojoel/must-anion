@@ -1,0 +1,66 @@
+#!/usr/bin/env python3
+"""Manual check for P1: print speech events from the Mac's microphone. Ctrl-C to stop.
+
+uv run python scripts/listen.py            # uses REDWATER_STT_MODEL (default: base)
+uv run python scripts/listen.py --seconds 20
+"""
+
+from __future__ import annotations
+
+import argparse
+import time
+
+from redwater.audio_in import Microphone, Segmenter, SileroVAD, WhisperTranscriber
+from redwater.core import Heard, SpeechStarted, strip_wake
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument(
+        "--seconds", type=float, default=0, help="stop after N seconds (0 = Ctrl-C)"
+    )
+    args = parser.parse_args()
+
+    try:
+        from dotenv import load_dotenv
+
+        load_dotenv()
+    except ImportError:
+        pass
+
+    transcriber = WhisperTranscriber()
+    print(f"Loading speech model '{transcriber.model_size}' ...", flush=True)
+    transcriber.load()
+    t0 = time.perf_counter()
+
+    def emit(event) -> None:
+        stamp = f"{time.perf_counter() - t0:6.1f}s"
+        if isinstance(event, SpeechStarted):
+            print(f"{stamp}  🟢 speech started", flush=True)
+        elif isinstance(event, Heard):
+            stt = f"{segmenter.stt_ms[-1]:.0f} ms" if segmenter.stt_ms else "?"
+            called = strip_wake(event.text) is not None
+            tag = "📣 CALLED" if called else "📝 heard "
+            print(f"{stamp}  {tag}: {event.text}   (speech-to-text {stt})", flush=True)
+
+    segmenter = Segmenter(SileroVAD(), transcriber, emit)
+    mic = Microphone(segmenter)
+    mic.start()
+    print("Listening — speak now. Say 'Red Water, ...' to see a call. Ctrl-C to stop.", flush=True)
+    try:
+        if args.seconds:
+            time.sleep(args.seconds)
+        else:
+            while True:
+                time.sleep(1)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        mic.stop()
+    if segmenter.stt_ms:
+        avg = sum(segmenter.stt_ms) / len(segmenter.stt_ms)
+        print(f"\n{len(segmenter.stt_ms)} utterances, average speech-to-text {avg:.0f} ms")
+
+
+if __name__ == "__main__":
+    main()
