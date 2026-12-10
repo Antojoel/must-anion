@@ -39,6 +39,7 @@ Every task needs acceptance criteria in the **Acceptance criteria** section at t
 | P11 | Speech filter polish: future-tense/'we've' promises, no repeated proposal sentence, neutral reply for 'note that…', 'track' counts as a task request (review P5 #1–4) | builder | done | task/P11-speech-filter-polish (merged) |
 | P12 | From the lead's live test: questions ending with the name without a comma ('Should we ship on Friday Redwater?'); voice approval ('yes/go ahead' right after a proposal, 'Red Water, approve' any time, 'no/cancel', 'undo that'); Secretary must not invent meeting facts (agenda) | builder | done | task/P12-from-the-lead (merged) |
 | P13 | Voice/wake polish (review P12 re-review): more object verbs ('rename/trust/see Red Water?'), 'Yeah, Red Water.' should respect the window, bare 'Don't.' rejects silently, negative cases as evals | | todo | |
+| P14 | Local LLM as primary (lead's decision): fastest good small model on Ollama, measured on Red Water's prompts; Gemini as fallback when the local model fails or is missing | | todo | |
 
 ## Deliverables
 
