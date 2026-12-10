@@ -3,6 +3,10 @@
 from __future__ import annotations
 
 import re
+import threading
+import time
+
+import numpy as np
 
 from redwater.interfaces import ActionProposal, Reply
 
@@ -73,3 +77,53 @@ class FakeTTS:
 
     def finish(self) -> None:
         self._speaking = False
+
+
+class FakeSynthesiser:
+    """Silent audio, `seconds` long per sentence.
+
+    A sentence listed in `gates` is not returned until its event is set (slow synthesis).
+    """
+
+    def __init__(self, seconds: float = 0.09, sample_rate: int = 16_000) -> None:
+        self.seconds = seconds
+        self.sample_rate = sample_rate
+        self.sentences: list[str] = []
+        self.gates: dict[str, threading.Event] = {}
+
+    def synthesize(self, sentence: str) -> np.ndarray:
+        self.sentences.append(sentence)
+        if sentence in self.gates:
+            self.gates[sentence].wait(timeout=5)
+        return np.zeros(round(self.seconds * self.sample_rate), dtype=np.int16)
+
+
+class FakeAudioSink:
+    """Records blocks. With `realtime`, each write takes as long as the audio would."""
+
+    latency_s = 0.0
+
+    def __init__(self, sample_rate: int = 16_000, realtime: bool = False) -> None:
+        self.sample_rate = sample_rate
+        self.realtime = realtime
+        self.blocks: list[int] = []  # length of each block written
+        self.started = threading.Event()
+        self.muted = False
+        self.closed = False
+        self.aborted = False
+
+    def write(self, block: np.ndarray) -> None:
+        self.blocks.append(len(block))
+        self.started.set()
+        if self.realtime:
+            time.sleep(len(block) / self.sample_rate)
+
+    def mute(self) -> float:
+        self.muted = True
+        return 0.0
+
+    def close(self) -> None:
+        self.closed = True
+
+    def abort(self) -> None:
+        self.aborted = True
