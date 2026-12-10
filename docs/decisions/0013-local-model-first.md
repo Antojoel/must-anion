@@ -43,3 +43,8 @@ Gemini was seen to be busy (503) live, and sends the meeting transcript off the 
 `qwen3.5:2b` refuses schema-constrained output on Ollama 0.40 (HTTP 501). The adapter then asks
 for JSON in the prompt and parses leniently (code fences, surrounding text), remembering the
 model. The speech guard and parser are the same either way, so invariant 3 does not depend on it.
+
+## Note (2026-12-10, after review P14 re-review 2)
+Earlier bullets say a model that returns HTTP 501 "fails every request"; that was before the
+prompted-JSON fallback above. Now such a model works via prompted JSON; only if that also fails
+does the call fall back to Gemini.

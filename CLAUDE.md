@@ -15,8 +15,9 @@ of relying on chat.
 
 Plus: a short meeting summary, persona routing ("souls": Secretary = fast, PM/PO = deep),
 and simple measurements (latency, reliability). **Target: Mac only, but keep it Raspberry Pi
-friendly** (no macOS-only code; small models). **Product LLM: Gemini API, smallest tier
-(`gemini-3.5-flash-lite`) for everything.** Repo is private. See ADR 0006.
+friendly** (no macOS-only code; small models). **Product LLM: local first** — a small model on Ollama
+(`qwen3.5:2b`, measured with `make llm`), with Gemini `gemini-3.5-flash-lite` as the fallback.
+Repo is private. See ADR 0006 and 0013.
 
 These three behaviours are **product invariants**. Any change that could break one
 must come with a test or eval that proves it still holds.
@@ -64,6 +65,7 @@ make test     # tests only
 make run      # run Red Water live: mic + voice + model, opens the web page (use headphones)
               # uv run python -m redwater --text --mute   -> type the meeting, replies on screen
 make asr      # rank speech-to-text models on saved voice clips -> reports/asr-latest.md
+make llm      # rank local models (Ollama) on Red Water's requests -> reports/llm-latest.md
 
 uv run python scripts/listen.py                               # live mic check (Ctrl-C to stop)
 uv run python scripts/listen.py --save private/stt-clips      # also save each utterance for `make asr`

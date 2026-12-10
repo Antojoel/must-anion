@@ -40,6 +40,7 @@ Every task needs acceptance criteria in the **Acceptance criteria** section at t
 | P12 | From the lead's live test: questions ending with the name without a comma ('Should we ship on Friday Redwater?'); voice approval ('yes/go ahead' right after a proposal, 'Red Water, approve' any time, 'no/cancel', 'undo that'); Secretary must not invent meeting facts (agenda) | builder | done | task/P12-from-the-lead (merged) |
 | P13 | Voice/wake polish (review P12 re-review): more object verbs ('rename/trust/see Red Water?'), 'Yeah, Red Water.' should respect the window, bare 'Don't.' rejects silently, negative cases as evals | | todo | |
 | P14 | Local LLM as primary (lead's decision): fastest good small model on Ollama, measured on Red Water's prompts; Gemini as fallback when the local model fails or is missing | builder | done | task/P14-local-llm-as (merged) |
+| P15 | LLM hardening (review P14): tests that prose / title-on-non-task never produce an action under lenient parsing; one shared time budget for local+fallback; detect no-schema models at warm-up; FallbackLLM.calls for metrics; privacy notes in .env.example (fallback sends transcript to Google; OLLAMA_HOST over plain HTTP) | | todo | |
 
 ## Deliverables
 
