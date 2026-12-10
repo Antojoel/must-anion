@@ -44,7 +44,7 @@ Every task needs acceptance criteria in the **Acceptance criteria** section at t
 | P16 | Default local model qwen3.5:4b (make llm: 11/12, p50 865 ms vs 2b 9/12, 472 ms; 0.8b 8/12) | builder | done | task/P16-default-local-model (merged) |
 | P17 | Kokoro-82M voice (kokoro-onnx, no torch) as default TTS, Piper kept; engine + voice switchable live from the web UI; measured first-audio latency | builder | done | task/P17-kokoro-82m-voice (merged) |
 | P18 | Voice follow-ups (review P17): checksum + .part cleanup for the Kokoro download, startup Piper-fallback test, measured Piper latency in ADR 0014 | | todo | |
-| P19 | Speaker mode (no headphones): Red Water must not hear itself — echo cancellation with the playback as reference (cross-platform, Pi-friendly), drop transcripts that repeat what it just said, barge-in needs real human speech over the echo; live test on laptop speakers | builder | doing | task/P19-speaker-mode-no |
+| P19 | Speaker mode (no headphones): Red Water must not hear itself — echo cancellation with the playback as reference (cross-platform, Pi-friendly), drop transcripts that repeat what it just said, barge-in needs real human speech over the echo; live test on laptop speakers | builder | review | task/P19-speaker-mode-no |
 
 ## Deliverables
 
