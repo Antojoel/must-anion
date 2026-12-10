@@ -18,7 +18,7 @@ Mic check: `uv run python scripts/listen.py` (add `--save private/stt-clips` to 
 `private/`, which git ignores.
 
 Requires [uv](https://docs.astral.sh/uv/). The model is a local one served by
-[Ollama](https://ollama.com) (`ollama pull qwen3.5:2b`). Copy `.env.example` to `.env` and add a
+[Ollama](https://ollama.com) (`ollama pull qwen3.5:4b`). Copy `.env.example` to `.env` and add a
 Gemini API key to have it as fallback.
 
 ## How this repo works

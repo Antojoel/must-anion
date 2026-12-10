@@ -22,7 +22,7 @@ from redwater.interfaces import Reply
 from redwater.llm_common import ERROR_TEXT, TIMEOUT_TEXT
 from redwater.personas import route
 
-DEFAULT_MODELS = ["qwen3.5:2b", "qwen3.5:4b", "gemma4:e2b"]
+DEFAULT_MODELS = ["qwen3.5:4b", "qwen3.5:2b", "qwen3.5:0.8b"]
 # spoken length each persona's prompt asks for, in sentences (not counting the proposal)
 MAX_SENTENCES = {"secretary": 2, "pm": 6}
 

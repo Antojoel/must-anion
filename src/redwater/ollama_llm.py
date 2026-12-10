@@ -38,7 +38,7 @@ from redwater.personas import route
 
 log = logging.getLogger(__name__)
 
-DEFAULT_MODEL = "qwen3.5:2b"  # provisional: to be set from `make llm` measurements
+DEFAULT_MODEL = "qwen3.5:4b"  # measured with `make llm` (ADR 0013); 2b: faster, less accurate
 DEFAULT_HOST = "http://localhost:11434"
 KEEP_ALIVE = "30m"  # keep the model in memory between calls in a meeting
 TEMPERATURE = 0.2

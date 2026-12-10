@@ -48,3 +48,17 @@ model. The speech guard and parser are the same either way, so invariant 3 does 
 Earlier bullets say a model that returns HTTP 501 "fails every request"; that was before the
 prompted-JSON fallback above. Now such a model works via prompted JSON; only if that also fails
 does the call fall back to Gemini.
+
+## Default changed to `qwen3.5:4b` (2026-12-10 17:00 IST, task P16)
+
+All three Qwen 3.5 sizes measured in one `make llm` run (M2 Pro):
+
+| Model | Correct | p50 | Max |
+|---|---|---|---|
+| **`qwen3.5:4b` (new default)** | **11/12** | 865 ms | 2905 ms |
+| `qwen3.5:2b` | 9/12 | 472 ms | 1487 ms |
+| `qwen3.5:0.8b` | 8/12 | 287 ms | 2363 ms |
+
+Correctness first (the ranking rule), still under a second typical. In the end-to-end run the 2B
+also dropped "Friday" from a task title and missed an agenda that had been said. `qwen3.5:2b`
+stays the documented choice for slower machines (Raspberry Pi): `REDWATER_LOCAL_MODEL=qwen3.5:2b`.
