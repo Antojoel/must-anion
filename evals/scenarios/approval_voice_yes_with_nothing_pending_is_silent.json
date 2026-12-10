@@ -1,0 +1,16 @@
+{
+  "name": "approval_voice_yes_with_nothing_pending_is_silent",
+  "invariant": "wake",
+  "description": "'Yes.' with nothing pending is meeting talk: silent, no model call.",
+  "events": [
+    {
+      "type": "heard",
+      "speaker": "alice",
+      "text": "Yes."
+    }
+  ],
+  "expect": {
+    "spoken_count": 0,
+    "llm_calls": 0
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "name": "approval_voice_yes_right_after_asking",
+  "invariant": "approval",
+  "description": "Live test: 'Yes.' right after 'Shall I go ahead?' approves.",
+  "events": [
+    {
+      "at_ms": 0,
+      "type": "heard",
+      "speaker": "alice",
+      "text": "Red Water, add a task to book the room for Friday."
+    },
+    {
+      "at_ms": 3000,
+      "type": "heard",
+      "speaker": "alice",
+      "text": "Yes."
+    }
+  ],
+  "expect": {
+    "tasks": [
+      "book the room for Friday"
+    ],
+    "action_statuses": [
+      "executed"
+    ]
+  }
+}

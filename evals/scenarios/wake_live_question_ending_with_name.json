@@ -1,0 +1,21 @@
+{
+  "name": "wake_live_question_ending_with_name",
+  "invariant": "wake",
+  "description": "Live test: STT drops the comma: 'Should we ship on Friday Redwater?' is a call.",
+  "events": [
+    {
+      "type": "heard",
+      "speaker": "alice",
+      "text": "Should we ship on Friday Redwater?"
+    },
+    {
+      "type": "heard",
+      "speaker": "alice",
+      "text": "should be shipped on Friday, Redwater."
+    }
+  ],
+  "expect": {
+    "spoken_count": 2,
+    "llm_calls": 2
+  }
+}

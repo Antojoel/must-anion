@@ -1,0 +1,31 @@
+{
+  "name": "approval_voice_undo_after_done",
+  "invariant": "approval",
+  "description": "'Undo that' right after 'Done' undoes.",
+  "events": [
+    {
+      "at_ms": 0,
+      "type": "heard",
+      "speaker": "alice",
+      "text": "Red Water, add a task to book the room for Friday."
+    },
+    {
+      "at_ms": 2000,
+      "type": "heard",
+      "speaker": "alice",
+      "text": "Yes, go ahead."
+    },
+    {
+      "at_ms": 5000,
+      "type": "heard",
+      "speaker": "alice",
+      "text": "Undo that."
+    }
+  ],
+  "expect": {
+    "tasks": [],
+    "action_statuses": [
+      "undone"
+    ]
+  }
+}

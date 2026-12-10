@@ -104,9 +104,16 @@ WAKE_RE = re.compile(
     rf")",
     re.IGNORECASE,
 )
-# Trailing call: "what's on the agenda, Red Water?" (a comma must set the name apart). Only for
-# a question or a request ("Summarise that, Red Water."), not a statement ("I said, Red Water.").
-TRAILING_RE = re.compile(rf",\s*{_NAME}\s*([.!?]*)\s*$", re.IGNORECASE)
+# Trailing call: "what's on the agenda, Red Water?". Only for a question or a request
+# ("Summarise that, Red Water."), not a statement ("I said, Red Water."). Speech-to-text often
+# drops the comma or the "?" (live test 2026-12-10), so: comma OR "?" sets the name apart, and a
+# question word at the start counts as a question.
+TRAILING_RE = re.compile(rf"(,\s*|\s+){_NAME}\s*([.!?]*)\s*$", re.IGNORECASE)
+_QUESTION_START = re.compile(
+    r"^\s*(?:should|shall|can|could|would|will|do|does|did|is|are|was|were|have|has|any)\b"
+    r"(?![\-'’])",
+    re.IGNORECASE,
+)
 _STARTS_WITH_REQUEST = re.compile(
     rf"^\s*(?:{_REQUEST_WORDS}|summari[sz]e|list|note)\b(?![\-'’])", re.I
 )
@@ -119,10 +126,35 @@ def strip_wake(text: str) -> str | None:
         return text[match.end() :].strip()
     trailing = TRAILING_RE.search(text)
     if trailing:
-        before = text[: trailing.start()].strip()
-        question = "?" in trailing.group(1)
-        if before and (question or _STARTS_WITH_REQUEST.match(before)):
-            return before + "?" * question
+        before = text[: trailing.start()].strip().rstrip(",")
+        comma = "," in trailing.group(1)
+        question = "?" in trailing.group(2)
+        asks = bool(_STARTS_WITH_REQUEST.match(before) or _QUESTION_START.match(before))
+        if before and (comma or question) and (question or asks):
+            return before + "?" * (question or bool(_QUESTION_START.match(before)))
+    return None
+
+
+# ---------- voice approval ----------
+
+_YES = r"(?:yes|yeah|yep|sure|ok|okay|approve[d]?|confirm(?:ed)?|go\s+ahead|do\s+it|please\s+do)"
+_NO = r"(?:no|nope|cancel|reject(?:ed)?|don'?t|do\s+not|never\s*mind|scrap\s+(?:it|that))"
+_UNDO = r"(?:undo|revert|take\s+(?:it|that)\s+back)"
+_TAIL = r"(?:\s+(?:it|that|this|please|thanks|thank\s+you|red\s*water))*"
+APPROVE_RE = re.compile(rf"^\W*(?:{_YES}\W+)*{_YES}{_TAIL}\W*$", re.IGNORECASE)
+REJECT_RE = re.compile(rf"^\W*{_NO}{_TAIL}\W*$", re.IGNORECASE)
+UNDO_RE = re.compile(rf"^\W*{_UNDO}{_TAIL}\W*$", re.IGNORECASE)
+APPROVAL_WINDOW_MS = 20_000  # a bare "yes" counts only this soon after Red Water asked
+
+
+def voice_decision(text: str) -> str | None:
+    """'approve' | 'reject' | 'undo' if the whole utterance is just that, else None."""
+    if UNDO_RE.match(text):
+        return "undo"
+    if REJECT_RE.match(text):
+        return "reject"
+    if APPROVE_RE.match(text):
+        return "approve"
     return None
 
 
@@ -148,6 +180,8 @@ class Assistant:
         self.metrics = Metrics()
         self._button_armed = False
         self._ids = itertools.count(1)
+        self._asked_at_ms: float | None = None  # when we last asked "Shall I go ahead?"
+        self._done_at_ms: float | None = None  # when we last said "Done"
 
     # ---- public API ----
 
@@ -174,6 +208,9 @@ class Assistant:
     def _on_heard(self, event: Heard) -> None:
         self.transcript.append(f"{event.speaker}: {event.text}")
         request = strip_wake(event.text)
+        if self._voice_decision(request, event.text):
+            self._button_armed = False
+            return
         if request is None and self._button_armed:
             request = event.text.strip()
         self._button_armed = False
@@ -192,8 +229,32 @@ class Assistant:
         elif reply.action is not None:
             self._propose(reply.action)
             self._say(f"{reply.text} Shall I go ahead?", heard_at)
+            self._asked_at_ms = self.clock.now_ms()
         else:
             self._say(reply.text, heard_at)
+
+    def _voice_decision(self, request: str | None, text: str) -> bool:
+        """Spoken approve / reject / undo. Addressed ("Red Water, go ahead") works any time;
+        a bare "yes" only right after Red Water asked, and only if something is pending."""
+        decision = voice_decision(request if request is not None else text)
+        if decision is None:
+            return False
+        now = self.clock.now_ms()
+        if decision == "undo":
+            recent = self._done_at_ms is not None and now - self._done_at_ms <= APPROVAL_WINDOW_MS
+            if (request is not None or recent) and self._find(None, "executed"):
+                self._on_undo(None)
+                return True
+            return False
+        recent = self._asked_at_ms is not None and now - self._asked_at_ms <= APPROVAL_WINDOW_MS
+        if (request is not None or recent) and self._find(None, "pending"):
+            if decision == "approve":
+                self._on_approve(None)
+            else:
+                self._on_reject(None)
+                self._say("Okay, I won't.")
+            return True
+        return False
 
     def _say(self, text: str, heard_at_ms: float | None = None) -> None:
         if heard_at_ms is not None:
@@ -228,12 +289,15 @@ class Assistant:
         tool = self.tools[action.proposal.tool]
         action.undo_token = tool.execute(action.proposal.args)
         action.status = "executed"
+        self._asked_at_ms = None
+        self._done_at_ms = self.clock.now_ms()
         self._say(f"Done: {action.proposal.summary}.")
 
     def _on_reject(self, action_id: int | None) -> None:
         action = self._find(action_id, "pending")
         if action is not None:
             action.status = "rejected"
+            self._asked_at_ms = None
 
     def _on_undo(self, action_id: int | None) -> None:
         action = self._find(action_id, "executed")
@@ -241,4 +305,5 @@ class Assistant:
             return
         self.tools[action.proposal.tool].undo(action.undo_token)
         action.status = "undone"
+        self._done_at_ms = None
         self._say(f"Undone: {action.proposal.summary}.")
