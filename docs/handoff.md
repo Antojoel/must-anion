@@ -6,7 +6,6 @@ _Update at the end of every work session (human or agent). Newest state on top._
 
 - E2 reviewed by the reviewer agent: CHANGES (6 findings) → fixed → APPROVE. See `docs/reviews/E2.md`.
 - Headless agent runs: `claude -p --agent <role> --allowedTools "..." -- "<prompt>"`; use `Edit(path)` rules to limit file writes.
-
 - Agent team defined in `.claude/agents/`: planner (Opus), builder (Sonnet), tester (Sonnet),
   reviewer (Opus). Roles table in `CLAUDE.md`; reasons in ADR 0003. Reviews go to `docs/reviews/`.
 - `tests/test_agent_roles.py` keeps the role files valid and their tool limits in place.
@@ -21,8 +20,8 @@ _Update at the end of every work session (human or agent). Newest state on top._
 
 ## Next up
 
-2. E3/E4 — worktree script and full `make check` gate.
-3. P1 — audio spike to confirm the product stack on laptop (and Pi if reachable).
+1. E3/E4 — worktree script and full `make check` gate.
+2. P1 — audio spike to confirm the product stack on laptop (and Pi if reachable).
 
 ## Open questions (for the Red Water team)
 
