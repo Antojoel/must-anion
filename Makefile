@@ -1,4 +1,4 @@
-.PHONY: setup check lint test evals run asr
+.PHONY: setup check lint test evals run asr llm
 
 setup:
 	uv sync
@@ -24,3 +24,8 @@ run:
 # Rank speech-to-text candidates on saved voice clips (private/stt-clips) -> reports/asr-latest.md
 asr:
 	uv run python scripts/asr_bench.py
+
+# Rank local models on Red Water's requests -> reports/llm-latest.md (needs Ollama).
+# e.g. make llm ARGS="--models qwen3.5:2b --gemini"
+llm:
+	uv run python scripts/llm_bench.py $(ARGS)
