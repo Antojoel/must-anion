@@ -62,6 +62,10 @@ make check    # lint + format + tests + evals — THE gate. Must pass before any
               # Summary in reports/check-latest.md; agents read reports/check-latest.json.
 make test     # tests only
 make run      # run the app locally
+make asr      # rank speech-to-text models on saved voice clips -> reports/asr-latest.md
+
+uv run python scripts/listen.py                               # live mic check (Ctrl-C to stop)
+uv run python scripts/listen.py --save private/stt-clips      # also save each utterance for `make asr`
 
 scripts/task.py start <ID>   # claim a task: branch + worktree in ../must-anion-wt/<ID> + board row
 scripts/task.py list         # task worktrees and their status
