@@ -10,7 +10,13 @@ from __future__ import annotations
 import argparse
 import time
 
-from redwater.audio_in import Microphone, Segmenter, SileroVAD, WhisperTranscriber
+from redwater.audio_in import (
+    Microphone,
+    RecordingTranscriber,
+    Segmenter,
+    SileroVAD,
+    WhisperTranscriber,
+)
 from redwater.core import Heard, SpeechStarted, strip_wake
 
 
@@ -19,6 +25,7 @@ def main() -> None:
     parser.add_argument(
         "--seconds", type=float, default=0, help="stop after N seconds (0 = Ctrl-C)"
     )
+    parser.add_argument("--save", help="folder to save each utterance as WAV (for comparisons)")
     args = parser.parse_args()
 
     try:
@@ -43,7 +50,8 @@ def main() -> None:
             tag = "📣 CALLED" if called else "📝 heard "
             print(f"{stamp}  {tag}: {event.text}   (speech-to-text {stt})", flush=True)
 
-    segmenter = Segmenter(SileroVAD(), transcriber, emit)
+    stt = RecordingTranscriber(transcriber, args.save) if args.save else transcriber
+    segmenter = Segmenter(SileroVAD(), stt, emit)
     mic = Microphone(segmenter)
     mic.start()
     print("Listening — speak now. Say 'Red Water, ...' to see a call. Ctrl-C to stop.", flush=True)

@@ -69,16 +69,30 @@ class SileroVAD:
 class WhisperTranscriber:
     """faster-whisper, CPU, int8 weights; size from REDWATER_STT_MODEL (default base)."""
 
-    def __init__(self, model_size: str | None = None, language: str = "en") -> None:
+    def __init__(
+        self,
+        model_size: str | None = None,
+        language: str = "en",
+        hotwords: str | None = None,
+        device: str | None = None,
+    ) -> None:
         self.model_size = model_size or os.environ.get("REDWATER_STT_MODEL", "base")
         self.language = language
+        # Bias recognition toward the wake name; "" disables it.
+        self.hotwords = (
+            hotwords
+            if hotwords is not None
+            else os.environ.get("REDWATER_STT_HOTWORDS", "Red Water")
+        )
+        # "cpu" everywhere (Pi-friendly); "auto" lets CTranslate2 pick a faster backend if present.
+        self.device = device or os.environ.get("REDWATER_STT_DEVICE", "cpu")
         self._model = None
 
     def load(self) -> None:
         if self._model is None:
             from faster_whisper import WhisperModel
 
-            self._model = WhisperModel(self.model_size, device="cpu", compute_type="int8")
+            self._model = WhisperModel(self.model_size, device=self.device, compute_type="int8")
 
     def transcribe(self, audio: np.ndarray) -> str:
         self.load()
@@ -89,8 +103,46 @@ class WhisperTranscriber:
             beam_size=1,
             condition_on_previous_text=False,
             vad_filter=False,
+            hotwords=self.hotwords or None,
         )
         return " ".join(s.text.strip() for s in segments).strip()
+
+
+class RecordingTranscriber:
+    """Wraps a transcriber and saves each utterance as a 16 kHz WAV (for model comparisons)."""
+
+    def __init__(self, inner: Transcriber, folder: str | os.PathLike[str]) -> None:
+        from pathlib import Path
+
+        self.inner = inner
+        self.folder = Path(folder)
+        self.folder.mkdir(parents=True, exist_ok=True)
+        self.count = 0
+
+    def transcribe(self, audio: np.ndarray) -> str:
+        self.count += 1
+        save_wav(self.folder / f"utt-{self.count:02d}.wav", audio)
+        return self.inner.transcribe(audio)
+
+
+def save_wav(path: os.PathLike[str], audio: np.ndarray) -> None:
+    import wave
+
+    pcm = (np.clip(audio, -1.0, 1.0) * 32767).astype("<i2")
+    with wave.open(str(path), "wb") as f:
+        f.setnchannels(1)
+        f.setsampwidth(2)
+        f.setframerate(SAMPLE_RATE)
+        f.writeframes(pcm.tobytes())
+
+
+def load_wav(path: os.PathLike[str]) -> np.ndarray:
+    import wave
+
+    with wave.open(str(path), "rb") as f:
+        if f.getframerate() != SAMPLE_RATE or f.getnchannels() != 1 or f.getsampwidth() != 2:
+            raise ValueError(f"{path}: need 16 kHz mono 16-bit WAV")
+        return np.frombuffer(f.readframes(f.getnframes()), dtype="<i2").astype(np.float32) / 32767
 
 
 # ---------- segmentation (pure logic) ----------

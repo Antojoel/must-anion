@@ -126,3 +126,15 @@ def test_real_silero_hears_no_speech_in_silence_or_hum() -> None:
 def test_silero_rejects_wrong_frame_size() -> None:
     with pytest.raises(ValueError):
         SileroVAD()(np.zeros(100, dtype=np.float32))
+
+
+def test_wav_round_trip_and_recording_wrapper(tmp_path) -> None:
+    from redwater.audio_in import RecordingTranscriber, load_wav, save_wav
+
+    audio = (0.3 * np.sin(np.linspace(0, 100, 16_000))).astype(np.float32)
+    save_wav(tmp_path / "a.wav", audio)
+    assert np.allclose(load_wav(tmp_path / "a.wav"), audio, atol=1e-4)
+
+    rec = RecordingTranscriber(FakeTranscriber("hi"), tmp_path / "clips")
+    assert rec.transcribe(audio) == "hi"
+    assert (tmp_path / "clips" / "utt-01.wav").exists()
