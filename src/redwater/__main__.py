@@ -37,6 +37,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--text", action="store_true", help="no microphone: type the meeting")
     parser.add_argument("--mute", action="store_true", help="no voice output: text only")
     parser.add_argument("--offline", action="store_true", help="scripted model, no network")
+    parser.add_argument("--no-web", action="store_true", help="no web page (terminal only)")
+    parser.add_argument("--port", type=int, default=8765, help="web page port (default 8765)")
+    parser.add_argument("--no-browser", action="store_true", help="don't open the web page")
     args = parser.parse_args(argv)
 
     try:
@@ -75,12 +78,25 @@ def main(argv: list[str] | None = None) -> int:
         tts.synthesiser.synthesize("Ready.")  # load the voice before the meeting starts
 
     app.start()
+    web = None
+    if not args.no_web:
+        from redwater.web import WebUI
+
+        web = WebUI(app, port=args.port)
+        web.start()
+        if not args.no_browser:
+            import webbrowser
+
+            webbrowser.open(web.url)
     if mic is not None:
         mic.start()
     mode = "typing only" if args.text else "listening (use headphones)"
     print(f"Model: {llm_name} · Mic: {mode} · Voice: {'off' if args.mute else 'on'}")
     print(HELP)
-    print(f"Session log: {log_path.relative_to(ROOT)}\n", flush=True)
+    print(f"Session log: {log_path.relative_to(ROOT)}", flush=True)
+    if web is not None:
+        print(f"Web page: {web.url}  (open it in a browser)", flush=True)
+    print(flush=True)
 
     try:
         for line in sys.stdin:
@@ -101,6 +117,8 @@ def main(argv: list[str] | None = None) -> int:
     finally:
         if mic is not None:
             mic.stop()
+        if web is not None:
+            web.stop()
         app.close()
         tts.stop()
         print("\n— Session summary —")

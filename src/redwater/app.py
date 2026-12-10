@@ -36,6 +36,7 @@ from redwater.core import (
     Reject,
     SpeechStarted,
     Undo,
+    strip_wake,
 )
 from redwater.interfaces import LLM, TTS
 from redwater.tools import MockTaskTool
@@ -56,11 +57,17 @@ class SystemClock:
 
 
 class ShowingTTS:
-    """Shows every line Red Water says on the console, then hands it to the real voice."""
+    """Shows every line Red Water says (console + UI), then hands it to the real voice."""
 
-    def __init__(self, inner: TTS, show: Callable[[str], None]) -> None:
+    def __init__(
+        self,
+        inner: TTS,
+        show: Callable[[str], None],
+        publish: Callable[[dict[str, Any]], None] = lambda message: None,
+    ) -> None:
         self.inner = inner
         self.show = show
+        self.publish = publish
 
     @property
     def speaking(self) -> bool:
@@ -68,12 +75,18 @@ class ShowingTTS:
 
     def speak(self, text: str) -> None:
         self.show(f"🔴 Red Water: {text}")
+        self.publish({"type": "said", "text": text})
         self.inner.speak(text)
+        self.publish({"type": "state", "state": "speaking" if self.inner.speaking else "idle"})
 
     def stop(self) -> None:
         if self.inner.speaking:
             self.show("   ⏹  (stopped: someone is talking)")
-        self.inner.stop()
+            self.inner.stop()
+            self.publish({"type": "stopped"})
+            self.publish({"type": "state", "state": "idle"})
+        else:
+            self.inner.stop()
 
 
 class TextOnlyTTS:
@@ -126,7 +139,9 @@ class App:
         self.tool = MockTaskTool()
         self._print_lock = threading.Lock()
         self._show_raw = show
-        self.tts = ShowingTTS(tts, self.show)
+        self._listeners: list[Callable[[dict[str, Any]], None]] = []
+        self.llm = llm
+        self.tts = ShowingTTS(tts, self.show, self.publish)
         self._speech_starts = itertools.count(1)
         self.speech_seq = 0
         self._start_times: list[float] = []  # monotonic time of each human speech start
@@ -144,6 +159,45 @@ class App:
         self._statuses: dict[int, str] = {}
         self._thread: threading.Thread | None = None
 
+    # ---- live updates for the web UI (any thread) ----
+
+    def subscribe(self, listener: Callable[[dict[str, Any]], None]) -> None:
+        self._listeners.append(listener)
+
+    def publish(self, message: dict[str, Any]) -> None:
+        message = {"t": round(time.monotonic() - self.started, 2), **message}
+        for listener in list(self._listeners):
+            try:
+                listener(message)
+            except Exception:  # a broken browser connection must not hurt the meeting
+                pass
+
+    def snapshot(self) -> dict[str, Any]:
+        """Actions and metrics now, for a browser that has just connected."""
+        m = self.assistant.metrics
+        ordered = sorted(m.response_ms)
+        llm_calls = list(getattr(self.llm, "calls", []))
+        ok = sum(1 for c in llm_calls if getattr(c, "ok", True))
+        return {
+            "type": "snapshot",
+            "actions": [
+                {"id": a.id, "status": a.status, "summary": a.proposal.summary}
+                for a in self.assistant.actions.values()
+            ],
+            "tasks": list(self.tool.tasks.values()),
+            "metrics": {
+                "replies": len(ordered),
+                "p50_ms": round(ordered[len(ordered) // 2]) if ordered else None,
+                "max_ms": round(ordered[-1]) if ordered else None,
+                "interruptions": m.interruptions,
+                "last_stop_ms": _round(getattr(self.tts.inner, "last_stop_latency_ms", None)),
+                "dropped": m.dropped_replies,
+                "llm_calls": len(llm_calls),
+                "llm_ok": ok,
+            },
+            "speaking": self.tts.speaking,
+        }
+
     # ---- input side: any thread ----
 
     def submit(self, event: Event) -> None:
@@ -157,6 +211,7 @@ class App:
                 if self.tts.speaking:
                     self.tts.stop()
                     self.assistant.metrics.interruptions += 1
+            self.publish({"type": "speech"})
         elif isinstance(event, Heard) and event.speech_seq is None:
             with self._input_lock:
                 if event.ended_at is None:  # typed: now
@@ -192,22 +247,51 @@ class App:
                 self.step(event)
 
     def step(self, event: Event) -> None:
+        calls_before = len(getattr(self.llm, "calls", []))
         if isinstance(event, Heard):
             self.show(f"💬 {event.speaker}: {event.text}")
+            called = strip_wake(event.text) is not None or self.assistant.button_armed
+            self.publish(
+                {"type": "heard", "speaker": event.speaker, "text": event.text, "called": called}
+            )
+            if called:
+                self.publish({"type": "state", "state": "thinking"})
         elif isinstance(event, ButtonPressed):
             self.show("🔘 button: next line goes to Red Water")
+            self.publish({"type": "button"})
+        elif isinstance(event, PlaybackFinished):
+            self.publish({"type": "state", "state": "idle"})
         dropped = self.assistant.metrics.dropped_replies
         try:
             self.assistant.handle(event)
         except Exception as err:  # never end the meeting on one bad event
             self.show(f"⚠️  error handling {type(event).__name__}: {err}")
+            self.publish({"type": "notice", "text": f"Error: {err}"})
         if self.assistant.metrics.dropped_replies > dropped:
             self.show("   🤐 (reply dropped: someone started talking while I was thinking)")
+            self.publish({"type": "notice", "text": "Reply dropped: someone started talking"})
         changed = self._show_action_changes()
         if isinstance(event, Approve | Reject) and not changed:
             self.show("   (nothing pending to approve or reject)")
+            self.publish({"type": "notice", "text": "Nothing pending to approve or reject"})
         elif isinstance(event, Undo) and not changed:
             self.show("   (nothing to undo)")
+            self.publish({"type": "notice", "text": "Nothing to undo"})
+        calls = getattr(self.llm, "calls", [])
+        if len(calls) > calls_before:
+            c = calls[-1]
+            self.publish(
+                {
+                    "type": "model",
+                    "persona": getattr(c, "persona", None),
+                    "model": getattr(c, "model", None),
+                    "latency_ms": _round(getattr(c, "latency_ms", None)),
+                    "ok": getattr(c, "ok", True),
+                }
+            )
+        if not self.tts.speaking:
+            self.publish({"type": "state", "state": "idle"})
+        self.publish({**self.snapshot(), "type": "metrics"})
         self._log(event)
 
     # ---- output ----
@@ -231,6 +315,14 @@ class App:
             self.show(
                 f"{icon.get(action.status, '•')} action #{action.id} {action.status}: "
                 f"{action.proposal.summary}{hint}"
+            )
+            self.publish(
+                {
+                    "type": "action",
+                    "id": action.id,
+                    "status": action.status,
+                    "summary": action.proposal.summary,
+                }
             )
         return changed
 
@@ -269,6 +361,10 @@ class App:
         self.log_path.parent.mkdir(parents=True, exist_ok=True)
         with self.log_path.open("a") as f:
             f.write(json.dumps(record) + "\n")
+
+
+def _round(value: float | None) -> int | None:
+    return None if value is None else round(value)
 
 
 def session_log_path(root: Path) -> Path:
