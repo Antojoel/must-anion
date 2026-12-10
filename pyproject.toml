@@ -4,7 +4,14 @@ version = "0.1.0"
 description = "Red Water: an AI meeting speaker that speaks only when called"
 readme = "README.md"
 requires-python = ">=3.11"
-dependencies = []
+dependencies = [
+    "faster-whisper>=1.2.1",
+    "google-genai>=3.9.0",
+    "numpy>=2.4.6",
+    "piper-tts>=1.9.0",
+    "python-dotenv>=1.2.4",
+    "sounddevice>=0.5.6",
+]
 
 [dependency-groups]
 dev = ["pytest>=8", "ruff>=0.8"]

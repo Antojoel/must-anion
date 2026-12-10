@@ -104,3 +104,37 @@ Written by the planner (or lead) before a task starts. Reviewers check against t
   (e.g. CHANGES → CHANGES → APPROVE) with links to reviews and run records; `run` refreshes it.
 - Task worktrees live in `../<repo-name>-wt/<ID>` (here `../must-anion-wt/`), not `../redwater-wt/`.
 - Tests use a fake `claude` command (no API calls); `make check` passes.
+
+### P5 — Gemini adapter + persona router (Secretary / PM-PO)
+- `src/redwater/personas.py`: two personas with their own system prompts — **Secretary** (fast,
+  1–2 spoken sentences, notes/recall/quick answers) and **PM/PO** (deeper: business insight, options,
+  a clear recommendation/proposal; still spoken-length, ≤ 6 sentences). A deterministic router picks
+  one per request (deep signals like analyse/research/strategy/proposal/risks/compare/"should we" →
+  PM; explicit "as PM"/"as secretary" overrides; default Secretary). Unit-tested.
+- `src/redwater/gemini_llm.py`: `GeminiLLM` implements the `LLM` interface with `google-genai`,
+  models from `.env` (`REDWATER_FAST_MODEL`/`REDWATER_DEEP_MODEL`, default `gemini-3.5-flash-lite`),
+  recent transcript as context, and structured output so it can **propose** a `create_task` action
+  (never execute). `Reply` carries which persona answered.
+- Errors/timeouts never crash: a short spoken fallback reply. Records model latency per call.
+- Offline tests with an injected fake client; an optional live smoke test runs only when
+  `GEMINI_API_KEY` is set **and** `REDWATER_LIVE=1` (skipped otherwise).
+- No new dependencies (already on main). `make check` passes.
+
+### P3 — Text-to-speech with instant stop
+- `src/redwater/tts_piper.py`: `PiperTTS` implements the `TTS` interface: small Piper voice
+  (`REDWATER_TTS_VOICE`, default `en_US-lessac-low`, downloaded to `models/` on first use — gitignored),
+  playback through `sounddevice` in short blocks so `stop()` halts audio within ~100 ms.
+- Speaks sentence by sentence (first sentence starts while the rest is synthesised) to cut delay.
+- Exposes `speaking`, an `on_finished` callback (→ `PlaybackFinished`), and the last stop latency (ms).
+- Tests with a fake synthesiser and fake audio sink: stop mid-speech, finished callback, sentence
+  streaming, stop latency recorded. `scripts/say.py "text"` speaks on the Mac for a manual check.
+- Pi-friendly (no macOS-only APIs). No new dependencies. `make check` passes.
+
+### P1 — Microphone, voice activity, speech-to-text
+- `src/redwater/audio_in.py`: 16 kHz mono mic stream via `sounddevice`; Silero VAD (bundled with
+  faster-whisper, no torch); emits `SpeechStarted` as soon as speech begins (for barge-in) and
+  `Heard(text)` after end of speech, transcribed with faster-whisper (`REDWATER_STT_MODEL`, default `base`).
+- Measures and exposes STT time per utterance.
+- Tests with recorded/synthetic audio arrays and a fake transcriber (no mic needed);
+  `scripts/listen.py` prints events live from the Mac mic for a manual check.
+- Pi-friendly; `make check` passes.
