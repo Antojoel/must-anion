@@ -44,7 +44,7 @@ Defined in `.claude/agents/`. Why these roles and models: `docs/decisions/0003-a
 |---|---|---|---|
 | **human (lead)** | Sets goals, resolves conflicts, approves, merges to `main` | — | anything |
 | **planner** | Goal → small tasks with acceptance criteria and parallel lanes | Opus | `docs/tasks.md`, new ADRs, handoff "Next up" |
-| **builder** | Builds one task in its own worktree, with tests, `make check` green | Sonnet | its task's code, tests, worklog line, its task row |
+| **builder** | Builds one task in its own worktree, with tests, `make check` green | Sonnet | its task's code, tests, worklog line (status via `scripts/task.py`) |
 | **tester** | Tries to break the work; tests and evals for the invariants | Sonnet | `tests/`, `evals/` only |
 | **reviewer** | Independent APPROVE / CHANGES verdict before merge | Opus | `docs/reviews/<task-id>.md` only |
 
@@ -58,13 +58,20 @@ make setup    # install deps (uv)
 make check    # lint + tests + evals — THE gate. Must pass before any handoff.
 make test     # tests only
 make run      # run the app locally
+
+scripts/task.py start <ID>   # claim a task: branch + worktree in ../redwater-wt/<ID> + board row
+scripts/task.py list         # task worktrees and their status
+scripts/task.py review <ID>  # builder: doing -> review
+scripts/task.py merge <ID>   # lead: needs APPROVE in docs/reviews/<ID>.md + make check; then cleans up
 ```
 
 ## Working rules (agents and humans)
 
 1. **Start** by reading `docs/handoff.md` and `docs/tasks.md`.
-2. **Claim a task** by setting its owner and status in `docs/tasks.md`. Edit only your own row.
-3. **One task = one branch = one git worktree** (`../redwater-wt/<task-id>`). A task's worktree
+2. **Claim a task** with `scripts/task.py start <ID>`. Task **status** changes only through
+   `scripts/task.py` (start / review / merge), which commits the board on `main`. Never edit
+   `docs/tasks.md` on a task branch — parallel branches would conflict on it.
+3. **One task = one branch = one git worktree** (`../redwater-wt/<task-id>`, made by the script). A task's worktree
    belongs to that task: its roles work in it **one at a time**, in the order builder → tester →
    reviewer. Never edit a different task's worktree. Never commit directly to `main` except for
    docs-only bookkeeping (claiming tasks, status changes).
