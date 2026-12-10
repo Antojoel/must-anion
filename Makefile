@@ -14,8 +14,9 @@ evals:
 	uv run pytest evals -q
 
 # The gate. Must pass before any task moves to review.
-check: lint test evals
-	@echo "✅ make check passed"
+# Runs every step, prints a summary, writes reports/check-latest.{md,json}.
+check:
+	uv run python scripts/check.py
 
 run:
 	uv run python -m redwater

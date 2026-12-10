@@ -8,3 +8,4 @@ Append one line per finished task. This is the evidence for "a week of work in a
 | 2026-12-10 | E1 Repo skeleton + shared context | human + Claude Code | ~1h | 1–2 days | Rules, ADRs, task board, handoff, Makefile |
 | 2026-12-10 | E2 Agent roles (planner, builder, tester, reviewer) | lead; reviewer agent (CHANGES → fixed) | ~45m | 1–2 days | Role files, ADR 0003, reviews format, role tests; found gap → E9 |
 | 2026-12-10 | E3 Task worktree script (start/list/review/merge) | lead (builder role) | ~40m | 1–2 days | Board only on main, union-merged worklog, merge gate needs APPROVE + make check on merged result; 15 tests; reviewer CHANGES → fixed |
+| 2026-12-10 | E4 make check gate with summary + reports | lead (builder role) | ~25m | 0.5–1 day | All steps always run; summary table; reports/check-latest.{md,json} incl. failing test names; 4 tests |
