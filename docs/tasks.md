@@ -2,14 +2,15 @@
 
 Rules: claim a task by setting **Owner** and **Status** on your own row only. One task = one branch/worktree.
 Status: `todo` · `doing` · `review` · `done` · `blocked (reason)`.
-Owner: `human`, or an agent role (`planner`, `builder`, `tester`, `reviewer`), optionally `builder-2` etc. for parallel runs.
+Owner: `human`, `lead` (human driving a main Claude Code session), or an agent role (`planner`, `builder`, `tester`, `reviewer`), optionally `builder-2` etc. for parallel runs.
+Every task needs acceptance criteria in the **Acceptance criteria** section at the bottom before a builder picks it up.
 
 ## Part 1 — Agent environment (60%)
 
 | ID | Task | Owner | Status | Branch |
 |---|---|---|---|---|
 | E1 | Repo skeleton, CLAUDE.md, ADRs, task board, handoff, worklog | human | done | main |
-| E2 | Agent role definitions in `.claude/agents/` (planner, builder, tester, reviewer) | human + Claude Code | review | task/E2-agent-roles |
+| E2 | Agent role definitions in `.claude/agents/` (planner, builder, tester, reviewer) | lead | review | task/E2-agent-roles |
 | E3 | Worktree script: create/list/remove a worktree per task | | todo | |
 | E4 | `make check` gate: ruff + pytest + evals, with a summary output | | todo | |
 | E5 | Eval harness skeleton (`evals/`) with fakes for STT/LLM/TTS | | todo | |
@@ -40,3 +41,15 @@ Owner: `human`, or an agent role (`planner`, `builder`, `tester`, `reviewer`), o
 | D1 | "What you used" table | | todo |
 | D2 | Pitch / Loom recording | | todo |
 | D3 | Push public repo to GitHub | | todo |
+
+## Acceptance criteria
+
+Written by the planner (or lead) before a task starts. Reviewers check against these.
+
+### E2 — Agent roles
+- `.claude/agents/` has planner, builder, tester, reviewer, each with name, description, tools, model.
+- Models: planner + reviewer = Opus; builder + tester = Sonnet.
+- Each role reads `CLAUDE.md` first, states the paths it may change, and defines its hand-off.
+- Role rules do not contradict `CLAUDE.md`.
+- `CLAUDE.md` lists the roles and the per-task flow; ADR 0003 records why.
+- A test fails `make check` if a role file is missing or gains a forbidden tool.

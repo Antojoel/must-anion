@@ -64,14 +64,18 @@ make run      # run the app locally
 
 1. **Start** by reading `docs/handoff.md` and `docs/tasks.md`.
 2. **Claim a task** by setting its owner and status in `docs/tasks.md`. Edit only your own row.
-3. **One task = one branch = one git worktree** (`../redwater-wt/<task-id>`). Never edit files
-   in another agent's worktree. Never commit directly to `main` except for docs-only bookkeeping.
+3. **One task = one branch = one git worktree** (`../redwater-wt/<task-id>`). A task's worktree
+   belongs to that task: its roles work in it **one at a time**, in the order builder → tester →
+   reviewer. Never edit a different task's worktree. Never commit directly to `main` except for
+   docs-only bookkeeping (claiming tasks, status changes).
 4. **Stay in scope.** If the task grows, split it into a new task row instead of expanding.
 5. **Self-check:** run `make check` before marking a task `review`. Paste the result summary into
    the task's PR/commit message.
 6. **Decisions:** any choice another person would ask "why?" about gets an ADR in `docs/decisions/`
    (copy `0000-template.md`, next number).
-7. **Finish** by appending a line to `docs/worklog.md` and updating `docs/handoff.md` if state changed.
+7. **Finish:** the **builder** appends the task's line to `docs/worklog.md`; the **tester** and
+   **reviewer** record their work in their hand-off reply and `docs/reviews/<task-id>.md`. The
+   **lead** updates `docs/handoff.md` after merging.
 8. **No secrets** in the repo. Keys go in `.env` (gitignored); document names in `.env.example`.
 9. **Mock tools only.** Never connect to real company systems, calendars, email, or ticketing.
 10. **No employer or non-public company material** in the repo. The private trial brief stays

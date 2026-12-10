@@ -23,13 +23,16 @@ Reviews are files in `docs/reviews/<task-id>.md` so the reasoning is visible in 
 
 **How separation is enforced:**
 - **Tool lists:** the planner has no `Bash` (cannot run or build anything); the reviewer has
-  no `Edit` (cannot change existing files) and only `Write` for its review file.
+  no `Edit`. The reviewer keeps `Write` so it can create its review file, but `Write` is not
+  limited to a path.
 - **Instructions:** each role lists the only paths it may change.
 - **Worktrees:** each task runs in its own branch and folder (see E3).
 - **Tests:** `tests/test_agent_roles.py` checks every role file exists and keeps its limits.
 
-Known gap: path limits (e.g. "tester must not edit `src/`") are instruction-level, and any role
-with `Bash` could still write files. A hook-based path guard is tracked as task E9.
+Known gap: path limits (e.g. "tester must not edit `src/`", "reviewer writes only its review
+file") are instruction-level. Any role with `Write` or `Bash` could still write to any path.
+A hook-based path guard is tracked as task E9. For headless runs, CLI permission rules narrow
+this: `--allowedTools "Edit(docs/reviews/**)"` (Edit rules cover all file-writing tools).
 
 ## Alternatives considered
 - One general agent doing everything — no independent check; context gets polluted.
