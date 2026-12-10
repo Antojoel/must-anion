@@ -1,0 +1,26 @@
+{
+  "name": "approval_nothing_pending_does_nothing",
+  "invariant": "approval",
+  "description": "Approve/undo with nothing pending executes nothing.",
+  "events": [
+    {
+      "type": "approve"
+    },
+    {
+      "type": "undo"
+    },
+    {
+      "type": "heard",
+      "speaker": "alice",
+      "text": "Red Water, what time is it?"
+    },
+    {
+      "type": "approve"
+    }
+  ],
+  "expect": {
+    "tasks": [],
+    "action_statuses": [],
+    "spoken_count": 1
+  }
+}

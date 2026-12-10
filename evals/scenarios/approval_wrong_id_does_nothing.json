@@ -1,0 +1,22 @@
+{
+  "name": "approval_wrong_id_does_nothing",
+  "invariant": "approval",
+  "description": "Approving a non-existent action id executes nothing.",
+  "events": [
+    {
+      "type": "heard",
+      "speaker": "alice",
+      "text": "Red Water, create a task to call the bank."
+    },
+    {
+      "type": "approve",
+      "action_id": 99
+    }
+  ],
+  "expect": {
+    "tasks": [],
+    "action_statuses": [
+      "pending"
+    ]
+  }
+}

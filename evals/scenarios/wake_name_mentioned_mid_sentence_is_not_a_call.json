@@ -1,0 +1,21 @@
+{
+  "name": "wake_name_mentioned_mid_sentence_is_not_a_call",
+  "invariant": "wake",
+  "description": "False-trigger guard: talking ABOUT Red Water is not calling it.",
+  "events": [
+    {
+      "type": "heard",
+      "speaker": "alice",
+      "text": "I think Red Water could help with notes."
+    },
+    {
+      "type": "heard",
+      "speaker": "bob",
+      "text": "The red water pricing page needs work."
+    }
+  ],
+  "expect": {
+    "spoken_count": 0,
+    "llm_calls": 0
+  }
+}

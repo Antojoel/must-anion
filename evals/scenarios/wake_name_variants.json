@@ -1,0 +1,32 @@
+{
+  "name": "wake_name_variants",
+  "invariant": "wake",
+  "description": "Greeting, hyphen, no space, lowercase all count as a call.",
+  "events": [
+    {
+      "type": "heard",
+      "speaker": "a",
+      "text": "Hey Red Water, first question."
+    },
+    {
+      "type": "playback_finished"
+    },
+    {
+      "type": "heard",
+      "speaker": "b",
+      "text": "red-water: second question"
+    },
+    {
+      "type": "playback_finished"
+    },
+    {
+      "type": "heard",
+      "speaker": "c",
+      "text": "OK redwater third question"
+    }
+  ],
+  "expect": {
+    "spoken_count": 3,
+    "llm_calls": 3
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "name": "wake_button_arms_one_utterance",
+  "invariant": "wake",
+  "description": "Button addresses the next utterance only; then silent again.",
+  "events": [
+    {
+      "type": "button"
+    },
+    {
+      "type": "heard",
+      "speaker": "alice",
+      "text": "What did we decide about hiring?"
+    },
+    {
+      "type": "playback_finished"
+    },
+    {
+      "type": "heard",
+      "speaker": "alice",
+      "text": "Okay, moving on to the roadmap."
+    }
+  ],
+  "expect": {
+    "spoken_count": 1,
+    "llm_calls": 1,
+    "spoken_contains": [
+      "hiring"
+    ]
+  }
+}

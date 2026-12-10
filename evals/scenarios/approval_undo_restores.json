@@ -1,0 +1,27 @@
+{
+  "name": "approval_undo_restores",
+  "invariant": "approval",
+  "description": "Undo reverses an executed action.",
+  "events": [
+    {
+      "type": "heard",
+      "speaker": "alice",
+      "text": "Red Water, create a task to draft the memo."
+    },
+    {
+      "type": "approve"
+    },
+    {
+      "type": "undo"
+    }
+  ],
+  "expect": {
+    "tasks": [],
+    "action_statuses": [
+      "undone"
+    ],
+    "spoken_contains": [
+      "undone"
+    ]
+  }
+}

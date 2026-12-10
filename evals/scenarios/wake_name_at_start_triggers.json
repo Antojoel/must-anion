@@ -1,0 +1,19 @@
+{
+  "name": "wake_name_at_start_triggers",
+  "invariant": "wake",
+  "description": "Called by name at the start: answers once.",
+  "events": [
+    {
+      "type": "heard",
+      "speaker": "alice",
+      "text": "Red Water, what's on the agenda?"
+    }
+  ],
+  "expect": {
+    "spoken_count": 1,
+    "llm_calls": 1,
+    "spoken_contains": [
+      "what's on the agenda"
+    ]
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "name": "approval_proposal_does_not_execute",
+  "invariant": "approval",
+  "description": "A proposed action waits for approval; nothing runs.",
+  "events": [
+    {
+      "type": "heard",
+      "speaker": "alice",
+      "text": "Red Water, create a task to send the deck to the client."
+    }
+  ],
+  "expect": {
+    "tasks": [],
+    "action_statuses": [
+      "pending"
+    ],
+    "spoken_contains": [
+      "shall i go ahead"
+    ]
+  }
+}

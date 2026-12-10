@@ -1,0 +1,25 @@
+{
+  "name": "approval_reject_discards",
+  "invariant": "approval",
+  "description": "Rejected actions never run, and cannot be approved later.",
+  "events": [
+    {
+      "type": "heard",
+      "speaker": "alice",
+      "text": "Red Water, create a task to email finance."
+    },
+    {
+      "type": "reject"
+    },
+    {
+      "type": "approve",
+      "action_id": 1
+    }
+  ],
+  "expect": {
+    "tasks": [],
+    "action_statuses": [
+      "rejected"
+    ]
+  }
+}

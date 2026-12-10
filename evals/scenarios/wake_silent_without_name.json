@@ -1,0 +1,26 @@
+{
+  "name": "wake_silent_without_name",
+  "invariant": "wake",
+  "description": "Normal meeting talk: Red Water stays completely out of it.",
+  "events": [
+    {
+      "type": "heard",
+      "speaker": "alice",
+      "text": "Let's review the Q3 numbers."
+    },
+    {
+      "type": "heard",
+      "speaker": "bob",
+      "text": "Revenue is up twelve percent."
+    },
+    {
+      "type": "heard",
+      "speaker": "alice",
+      "text": "Can someone summarise the risks?"
+    }
+  ],
+  "expect": {
+    "spoken_count": 0,
+    "llm_calls": 0
+  }
+}
