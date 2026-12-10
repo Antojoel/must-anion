@@ -15,14 +15,23 @@
       "type": "heard",
       "speaker": "b",
       "text": "red water summarize the decisions"
+    },
+    {
+      "type": "playback_finished"
+    },
+    {
+      "type": "heard",
+      "speaker": "c",
+      "text": "Red Water can you remind us of the deadline"
     }
   ],
   "expect": {
-    "spoken_count": 2,
-    "llm_calls": 2,
+    "spoken_count": 3,
+    "llm_calls": 3,
     "spoken_contains": [
       "what's next on the list",
-      "summarize the decisions"
+      "summarize the decisions",
+      "remind us of the deadline"
     ]
   }
 }

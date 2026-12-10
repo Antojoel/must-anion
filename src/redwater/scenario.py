@@ -60,12 +60,14 @@ def _num(v: Any) -> bool:
 
 EXPECTATION_TYPES = {
     "spoken_count": _int,
-    "spoken_contains": _str_list,
+    "spoken_contains": lambda v: _str_list(v) and len(v) > 0,
     "speaking_at_end": lambda v: isinstance(v, bool),
     "interruptions": _int,
     "llm_calls": _int,
     "tasks": _str_list,
-    "action_statuses": _str_list,
+    "action_statuses": lambda v: (
+        _str_list(v) and set(v) <= {"pending", "executed", "rejected", "undone"}
+    ),
     "max_response_ms": _num,
 }
 

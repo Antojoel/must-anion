@@ -32,6 +32,8 @@ def with_(**changes):
         (with_(expect={"spoken_count": "1"}), "wrong type"),
         (with_(expect={"speaking_at_end": 0}), "wrong type"),
         (with_(events=[]), "non-empty"),
+        (with_(expect={"spoken_contains": []}), "wrong type"),
+        (with_(expect={"action_statuses": ["aproved"]}), "wrong type"),
         (
             with_(
                 events=[
@@ -80,6 +82,12 @@ def test_slow_model_breaks_latency_budget() -> None:
         ("Red Water pricing page needs work", None),
         ("Red Water what's next", "what's next"),
         ("Red Water?", ""),
+        ("Red Water can be slow on the Pi", None),
+        ("Red Water will be demoed tomorrow", None),
+        ("Red Water should be faster", None),
+        ("Red Water can't hear us", None),
+        ("Red Water list price is high", None),
+        ("Red Water can you help", "can you help"),
     ],
 )
 def test_strip_wake(text: str, expected: str | None) -> None:

@@ -80,8 +80,10 @@ class Metrics:
 
 _NAME = r"red[\s\-]*water(?!['’]s?\b)\b"  # not "Red Water's" / "Red Waters"
 _REQUEST_WORDS = (
-    r"what|what's|how|why|when|who|where|which|can|could|would|will|should|please|"
-    r"give|tell|show|create|add|make|summari[sz]e|remind|list|explain|help|draft|book|send"
+    # question words and clear imperatives; modals only as "can you / could you / ..."
+    r"what|what's|how|why|when|who|where|which|please|"
+    r"(?:can|could|would|will)\s+you|"
+    r"give|tell|create|add|summari[sz]e|remind|explain|draft|send"
 )
 # A call is: greeting + name ("hey Red Water ..."), name + punctuation or end of utterance
 # ("Red Water, ...", "Red Water?"), or name + a request word ("Red Water what's next").

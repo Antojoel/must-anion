@@ -1,7 +1,7 @@
 {
   "name": "wake_talking_about_red_water_is_not_a_call",
   "invariant": "wake",
-  "description": "Possessives and statements that start with the name are not calls.",
+  "description": "Possessives, statements and modal verbs about the product are not calls.",
   "events": [
     {
       "type": "heard",
@@ -17,6 +17,31 @@
       "type": "heard",
       "speaker": "c",
       "text": "Red Waters are a myth."
+    },
+    {
+      "type": "heard",
+      "speaker": "d",
+      "text": "Red Water can be slow on the Pi."
+    },
+    {
+      "type": "heard",
+      "speaker": "d",
+      "text": "Red Water will be demoed tomorrow."
+    },
+    {
+      "type": "heard",
+      "speaker": "d",
+      "text": "Red Water should be faster."
+    },
+    {
+      "type": "heard",
+      "speaker": "d",
+      "text": "Red Water can't hear us."
+    },
+    {
+      "type": "heard",
+      "speaker": "d",
+      "text": "Red Water list price is high."
     }
   ],
   "expect": {
