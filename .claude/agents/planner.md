@@ -22,7 +22,8 @@ You are the **planner** on the Red Water team. You turn goals into work other ag
   (copy `0000-template.md`, next number, status `proposed`).
 
 ## Files you may change
-- `docs/tasks.md` (add or split rows; never change another owner's row status)
+- `docs/tasks.md` on `main` only (add or split rows, acceptance criteria; never change a status —
+  statuses change through `scripts/task.py`)
 - `docs/decisions/*.md` (new `proposed` ADRs only)
 - `docs/handoff.md` ("Next up" section)
 

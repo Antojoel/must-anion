@@ -1,0 +1,2 @@
+# Parallel task branches each append a line to the worklog; union-merge keeps all lines.
+docs/worklog.md merge=union
