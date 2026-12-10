@@ -19,7 +19,7 @@ Every task needs acceptance criteria in the **Acceptance criteria** section at t
 | E8 | README handoff: clone → running in ≤3 commands | | todo | |
 | E9 | Path-guard hook: enforce each role's allowed paths (found in E2); add "Files you may change" to builder.md (review E2 #8) | | todo | |
 | E10 | task.py hardening: auto `merge --abort` on crash/Ctrl-C or missing uv/make; `list` test checks branch; flush output; `start` hint suggests `claude --agent` only for real roles (review E3 notes A–B); agent.py: refuse non-planner runs without a worktree, Ctrl-C keeps a transcript, failure-path tests (review E12 #2,#4,#6); asr_bench: numeric clip sort past 99, label actual device after fallback (review P1) | | todo | |
-| E11 | check.py hardening: per-step timeout, no stale report on crash, pytest-pasteable failure ids, dirty flag counts untracked (review E4 #1–4; #1–2 before E6) | builder | doing | task/E11-check-py-hardening |
+| E11 | check.py hardening: per-step timeout, no stale report on crash, pytest-pasteable failure ids, dirty flag counts untracked (review E4 #1–4; #1–2 before E6) | builder | review | task/E11-check-py-hardening |
 | E12 | Agent run logs + review index for the demo; worktrees in `../must-anion-wt/` | lead | done | task/E12-agent-run-logs (merged) |
 
 ## Part 2 — Red Water product (40%)
