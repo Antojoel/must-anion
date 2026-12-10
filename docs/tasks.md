@@ -45,7 +45,7 @@ Every task needs acceptance criteria in the **Acceptance criteria** section at t
 | P17 | Kokoro-82M voice (kokoro-onnx, no torch) as default TTS, Piper kept; engine + voice switchable live from the web UI; measured first-audio latency | builder | done | task/P17-kokoro-82m-voice (merged) |
 | P18 | Voice follow-ups (review P17): checksum + .part cleanup for the Kokoro download, startup Piper-fallback test, measured Piper latency in ADR 0014 | | todo | |
 | P19 | Speaker mode (no headphones): Red Water must not hear itself — echo cancellation with the playback as reference (cross-platform, Pi-friendly), drop transcripts that repeat what it just said, barge-in needs real human speech over the echo; live test on laptop speakers | builder | done | task/P19-speaker-mode-no (merged) |
-| P20 | Speaker mode with real echo cancellation: the OS echo canceller (macOS voice processing I/O, as FaceTime uses) as an optional backend for mic + playback; Pi keeps the P19 guard; ADR (macOS-only backend); live test: normal-voice 'Wait' stops it on laptop speakers | | todo | |
+| P20 | Speaker mode with real echo cancellation — **browser as mic + speaker** (ADR 0018): page captures the mic with Chrome's echo canceller and streams 16 kHz to the server; TTS blocks play in the same tab; stop cuts page playback; headphone path unchanged; P19 guard kept as second layer. Measured 2026-12-10: echo median 0.20 → 0.0000, 'Wait' 5–6× the residual | | todo | |
 
 ## Deliverables
 
@@ -58,6 +58,18 @@ Every task needs acceptance criteria in the **Acceptance criteria** section at t
 ## Acceptance criteria
 
 Written by the planner (or lead) before a task starts. Reviewers check against these.
+
+### P20 — Speaker mode via the browser's echo canceller (ADR 0018)
+- Speaker mode on: the web page is the audio device. Mic via `getUserMedia` with
+  `echoCancellation: true`, 16 kHz frames to the server into the existing VAD/Segmenter/STT path.
+- Every TTS block (Kokoro and Piper) plays in the same tab; the page reports finished; barge-in /
+  Stop button / key S cut page playback immediately and still count as interruptions.
+- Speaker mode off (headphones): unchanged — the Mac's mic and speaker, all existing tests pass.
+- Page shows clearly when it is the mic (and asks for permission); reconnect after a page reload works.
+- Tests: fake page client (frames in, blocks out) covering speech → Heard, barge-in → stop sent,
+  playback finished → PlaybackFinished; `make check` passes.
+- Live test on laptop speakers: normal-voice "Wait" stops it in ≥ 9/10 tries; ≤ 1 self-interruption
+  in 10 long answers; stop latency recorded in the session log.
 
 ### E2 — Agent roles
 - `.claude/agents/` has planner, builder, tester, reviewer, each with name, description, tools, model.

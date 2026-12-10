@@ -2,7 +2,23 @@
 
 _Update at the end of every work session (human or agent). Newest state on top._
 
-## Current state — 2026-12-10, after P2+P4+P6 — the live app (merged)
+## Current state — 2026-12-10, 23:00 (end of day 1)
+
+- **Merged and pushed today (evening):** P7 summary, P19 speaker mode (echo guard + Stop button,
+  key S), P8 measurements, P13 voice/wake polish. `make check` green on main.
+- **Overnight run (E6):** started 22:00, made P8 + P13 ready, then hit the Claude plan's 5-hour
+  usage limit on P15 and was stopped by the lead. P15 is claimed but has no code (worktree exists).
+- **Interruption on laptop speakers:** measured that only an echo canceller fixes it; Chrome's
+  works (ADR 0018). P20 builds it tomorrow. Today: earphones, or the Stop button on speakers.
+
+## Next up (2026-12-11)
+1. P20 — speaker mode via the browser's echo canceller (ADR 0018), live test with the lead.
+2. Board fixes: acceptance criteria for open tasks; P19 row wording; P18 += share `models/` across
+   worktrees; E3 path `../must-anion-wt/`; D1–D3 owners; duplicate ADR numbers 0007 and 0016.
+3. P15 (restart or reset to todo); Raspberry Pi bonus (P10) if AnyDesk access to Must's Pi.
+4. E7 diagram, E8 README, D1 table (draft in `private/d1-what-you-used.md`), D2 pitch.
+
+## Earlier — 2026-12-10, after P2+P4+P6 — the live app (merged)
 
 - **Run it:** `make run` (mic + voice + Gemini, headphones) or `uv run python -m redwater --text --mute`.
   Typed commands `/a /r /u /b /s /q`; session logs in `reports/sessions/`. ADR 0009.
@@ -63,7 +79,7 @@ _Update at the end of every work session (human or agent). Newest state on top._
   [0002 product stack](decisions/0002-product-stack.md) (proposed — confirm after first audio spike).
 - Python package `redwater` stub with a smoke test; `make check` runs lint + tests.
 
-## Next up
+## Next up (old, day 1 morning)
 
 1. E6 — overnight run script (+ E11 #1–2: step timeout, no stale report) (must be running before end of day).
 2. P1 — audio spike to confirm the product stack on laptop (and Pi if reachable).
