@@ -256,6 +256,11 @@ APPROVE_STRICT_RE = _decision_re(_YES_STRICT, lead=rf"(?:{_YES_STRICT}[\s,.!]+)*
 REJECT_STRICT_RE = _decision_re(_NO_STRICT, lead=rf"(?:{_NO}[\s,.!]+)*")
 APPROVAL_WINDOW_MS = 20_000  # a bare "yes" counts only this soon after Red Water asked
 _NAME_RE = re.compile(_NAME, re.IGNORECASE)
+# After a bare name, the next utterance must START this soon to count as addressed.
+NAME_ARM_MS = 10_000
+# And be transcribed this soon: the mic cuts utterances at 20 s, plus speech-to-text time. Stops a
+# noise inside the window from keeping Red Water listening.
+NAME_ARM_MAX_MS = 35_000
 
 
 def voice_decision(text: str, strict: bool = False) -> str | None:
@@ -292,7 +297,9 @@ class Assistant:
         self.transcript: list[str] = []
         self.actions: dict[int, PendingAction] = {}
         self.metrics = Metrics()
-        self._button_armed = False
+        self._button_armed = False  # by the button: no time limit
+        self._name_armed_at_ms: float | None = None  # by a bare name: expires
+        self._speech_at_ms: float | None = None  # when a human last started talking
         self._ids = itertools.count(1)
         self._asked_at_ms: float | None = None  # when we last asked "Shall I go ahead?"
         self._done_at_ms: float | None = None  # when we last said "Done"
@@ -302,8 +309,22 @@ class Assistant:
 
     @property
     def button_armed(self) -> bool:
-        """True after the button: the next utterance is addressed to Red Water."""
-        return self._button_armed
+        """True after the button or a bare name: the next utterance is addressed to Red Water."""
+        return self._button_armed or self._name_armed()
+
+    def _name_armed(self) -> bool:
+        armed_at = self._name_armed_at_ms
+        if armed_at is None:
+            return False
+        now = self.clock.now_ms()
+        started = self._speech_at_ms
+        if started is None or started < armed_at:  # typed, or no speech start since the name
+            started = now
+        return started - armed_at <= NAME_ARM_MS and now - armed_at <= NAME_ARM_MAX_MS
+
+    def _disarm(self) -> None:
+        self._button_armed = False
+        self._name_armed_at_ms = None
 
     def handle(self, event: Event) -> None:
         if isinstance(event, Heard):
@@ -332,17 +353,17 @@ class Assistant:
         self.transcript.append(f"{event.speaker}: {event.text}")
         request = strip_wake(event.text)
         if self._voice_decision(request, event.text):
-            self._button_armed = False
+            self._disarm()
             return
         if request == "":
             # Just the name, often a pause mid-sentence: wait for the rest instead of answering.
             if self.tts.speaking:
                 self.tts.stop()
-            self._button_armed = True
+            self._name_armed_at_ms = self.clock.now_ms()
             return
-        if request is None and self._button_armed:
+        if request is None and self.button_armed:
             request = fix_misheard(event.text.strip())
-        self._button_armed = False
+        self._disarm()
         if request is None:
             return  # not addressed: stay silent
         heard_at = self.clock.now_ms()
@@ -422,7 +443,7 @@ class Assistant:
         decision = voice_decision(words, strict=not named)
         if decision is None:
             return False
-        called = named or self._button_armed
+        called = named or self.button_armed
         explicit = voice_decision(words, strict=True) is not None
         any_time = bool(WAKE_RE.match(text)) or (called and explicit)
         now = self.clock.now_ms()
@@ -452,6 +473,7 @@ class Assistant:
     # ---- invariant 2: stop when interrupted ----
 
     def _on_speech_started(self) -> None:
+        self._speech_at_ms = self.clock.now_ms()
         if self.tts.speaking:
             self.tts.stop()
             self.metrics.interruptions += 1

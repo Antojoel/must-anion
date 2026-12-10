@@ -2,10 +2,21 @@
 
 from __future__ import annotations
 
+import threading
+
 import pytest
 
 from redwater.app import App
-from redwater.core import APPROVAL_WINDOW_MS, SUMMARY_RE, ButtonPressed, Heard, strip_wake
+from redwater.core import (
+    APPROVAL_WINDOW_MS,
+    NAME_ARM_MAX_MS,
+    NAME_ARM_MS,
+    SUMMARY_RE,
+    ButtonPressed,
+    Heard,
+    SpeechStarted,
+    strip_wake,
+)
 from redwater.fakes import FakeClock, FakeLLM, FakeTTS
 
 PROPOSE = "Red Water, add a task to book the room."
@@ -205,3 +216,91 @@ def test_filler_after_bare_name_never_approves_outside_the_window() -> None:
     clock.advance(APPROVAL_WINDOW_MS + 1)
     say(app, "Red Water.", "Okay.")
     assert statuses(app) == ["pending"] and app.tool.tasks == {}
+
+
+# ---- a bare-name call expires; the button does not ----
+
+
+def test_talk_after_the_name_window_is_ignored() -> None:
+    app, clock, llm, tts, _ = make()
+    say(app, "Red Water.")
+    clock.advance(NAME_ARM_MS + 1)
+    assert not app.assistant.button_armed
+    say(app, "We ship on Friday.")
+    assert llm.calls == [] and tts.spoken == []
+
+
+def test_talk_at_the_end_of_the_name_window_is_answered() -> None:
+    app, clock, llm, _, _ = make()
+    say(app, "Red Water.")
+    clock.advance(NAME_ARM_MS)
+    say(app, "what you can do")
+    assert llm.calls == ["what you can do"]
+
+
+@pytest.mark.parametrize(
+    ("starts_after", "heard_after", "answered"),
+    [
+        (NAME_ARM_MS, NAME_ARM_MS + 15_000, True),  # long sentence, started in time
+        (NAME_ARM_MS + 1, NAME_ARM_MS + 2, False),  # started too late
+        (1_000, NAME_ARM_MAX_MS + 1, False),  # a noise in time must not keep it armed
+    ],
+)
+def test_name_window_is_measured_to_the_start_of_speech(
+    starts_after: int, heard_after: int, answered: bool
+) -> None:
+    app, clock, llm, _, _ = make()
+    say(app, "Red Water.")
+    clock.advance(starts_after)
+    app.submit(SpeechStarted("room"))
+    app.drain()
+    clock.advance(heard_after - starts_after)
+    say(app, "what you can do")
+    assert bool(llm.calls) is answered
+
+
+def test_button_does_not_expire_even_with_a_bare_name_after_it() -> None:
+    app, clock, llm, _, _ = make()
+    app.submit(ButtonPressed())
+    say(app, "Red Water.")
+    clock.advance(NAME_ARM_MAX_MS * 10)
+    app.tick()
+    assert app.assistant.button_armed
+    say(app, "what you can do")
+    assert llm.calls == ["what you can do"]
+
+
+def test_expiry_clears_the_listening_indicator_once() -> None:
+    app, clock, _, _, shown = make()
+    messages: list[dict] = []
+    app.subscribe(messages.append)
+    say(app, "Red Water.")
+    app.tick()
+    assert "disarmed" not in [m["type"] for m in messages]
+    clock.advance(NAME_ARM_MS + 1)
+    app.tick()
+    app.tick()
+    assert [m["type"] for m in messages].count("disarmed") == 1
+    assert any("stopped listening" in line for line in shown)
+
+
+def test_using_the_call_does_not_report_expiry() -> None:
+    app, _, _, _, _ = make()
+    messages: list[dict] = []
+    app.subscribe(messages.append)
+    say(app, "Red Water.", "what you can do")
+    app.tick()
+    assert "disarmed" not in [m["type"] for m in messages]
+
+
+def test_idle_core_thread_clears_the_indicator() -> None:
+    app, clock, _, _, _ = make()
+    listening, cleared = threading.Event(), threading.Event()
+    events = {"button": listening, "disarmed": cleared}
+    app.subscribe(lambda m: events[m["type"]].set() if m["type"] in events else None)
+    app.start()
+    app.submit(Heard("room", "Red Water."))
+    assert listening.wait(5)
+    clock.advance(NAME_ARM_MS + 1)
+    assert cleared.wait(5)
+    app.close()

@@ -1,0 +1,28 @@
+{
+  "name": "wake_bare_name_expires",
+  "invariant": "wake",
+  "description": "A stray name, then talk after the window: no model call, no speech.",
+  "events": [
+    {
+      "at_ms": 0,
+      "type": "heard",
+      "speaker": "alice",
+      "text": "Red Water."
+    },
+    {
+      "at_ms": 600000,
+      "type": "speech_started",
+      "speaker": "alice"
+    },
+    {
+      "at_ms": 602000,
+      "type": "heard",
+      "speaker": "alice",
+      "text": "We ship on Friday."
+    }
+  ],
+  "expect": {
+    "llm_calls": 0,
+    "spoken_count": 0
+  }
+}
