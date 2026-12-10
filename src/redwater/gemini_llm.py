@@ -1,8 +1,9 @@
 """`LLM` adapter for the Gemini API (ADR 0006), with persona routing.
 
 The model can only *propose* an action: this module has no access to tools. Execution stays in
-`core.Assistant`, behind human approval. When it proposes one, the words spoken are written here
-from the proposal and the model's own are dropped, so they cannot claim the action is done.
+`core.Assistant`, behind human approval. Sentences claiming an action is done are removed from
+every reply, a proposal is accepted only if the request asked for a task, and the sentence
+announcing it is written here (see `speech_guard`).
 
 `respond` never raises. Errors, unusable output and timeouts become a short spoken fallback.
 The deadline is enforced here with a worker thread, because the SDK's HTTP timeout applies per
@@ -27,6 +28,7 @@ from google.genai import types
 
 from redwater.interfaces import ActionProposal, Clock, Reply
 from redwater.personas import Persona, route
+from redwater.speech_guard import asks_for_task, drop_completion_claims
 
 log = logging.getLogger(__name__)
 
@@ -38,6 +40,7 @@ MIN_HTTP_TIMEOUT_S = 10.0
 
 TIMEOUT_TEXT = "Sorry, that took too long. Please ask me again."
 ERROR_TEXT = "Sorry, I couldn't get an answer just now."
+NOT_DONE_TEXT = "I can't create that right now."  # the model only claimed to have acted
 
 RESPONSE_SCHEMA: dict[str, Any] = {
     "type": "object",
@@ -108,7 +111,7 @@ class GeminiLLM:
         ok = False
         try:
             response = self._generate(model, persona, _prompt(request, transcript), timeout_s)
-            reply = _parse(response.text, persona)
+            reply = _parse(response.text, request, persona)
             ok = True
         except TimeoutError:
             log.warning("Gemini call timed out after %.1fs (%s)", timeout_s, model)
@@ -161,7 +164,7 @@ def _prompt(request: str, transcript: list[str]) -> str:
     )
 
 
-def _parse(text: str | None, persona: Persona) -> Reply:
+def _parse(text: str | None, request: str, persona: Persona) -> Reply:
     """Turn the model's JSON into a Reply; raise ValueError if it is unusable."""
     data = json.loads(text or "")
     if not isinstance(data, dict):
@@ -170,11 +173,15 @@ def _parse(text: str | None, persona: Persona) -> Reply:
     if not isinstance(spoken, str) or not isinstance(title, str):
         raise ValueError("model output has wrong field types")
     spoken, title = spoken.strip(), title.strip()
-    action = None
-    if title:
-        action = ActionProposal("create_task", {"title": title}, f"Create task '{title}'")
-        # Never the model's words here: it has said "I set up a task" before approval.
-        spoken = f"I can create a task: {title.rstrip(' .')}."
-    if not spoken:
+    if not asks_for_task(request):
+        title = ""
+    if not spoken and not title:
         raise ValueError("model output has nothing to say")
-    return Reply(spoken, action, persona=persona.name)
+    kept = drop_completion_claims(spoken)
+    if not title:
+        return Reply(kept or NOT_DONE_TEXT, persona=persona.name)
+    action = ActionProposal("create_task", {"title": title}, f"Create task '{title}'")
+    proposal = f"I can create a task: {title.rstrip(' .')}."
+    if kept and not kept.endswith((".", "!", "?")):
+        kept += "."
+    return Reply(f"{kept} {proposal}".lstrip(), action, persona=persona.name)

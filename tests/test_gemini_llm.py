@@ -1,7 +1,6 @@
 """GeminiLLM against an injected fake client: offline, no API key."""
 
 import json
-import re
 import threading
 from types import SimpleNamespace
 
@@ -11,8 +10,9 @@ from google.genai import types
 from redwater import gemini_llm
 from redwater.core import Approve, Assistant, Heard
 from redwater.fakes import FakeClock, FakeTTS
-from redwater.gemini_llm import ERROR_TEXT, TIMEOUT_TEXT, GeminiLLM
+from redwater.gemini_llm import ERROR_TEXT, NOT_DONE_TEXT, TIMEOUT_TEXT, GeminiLLM
 from redwater.personas import PM, SECRETARY
+from redwater.speech_guard import claims_completion
 from redwater.tools import MockTaskTool
 
 
@@ -41,18 +41,6 @@ class FakeClient:
 
 def answer(spoken="Sure.", task_title=""):
     return json.dumps({"spoken": spoken, "task_title": task_title})
-
-
-_COMPLETION_RE = re.compile(
-    r"\b(?:done|created|added|set\s+up|noted|booked|scheduled|logged|saved|"
-    r"i(?:\s+have|\s+am|['’](?:ve|m)))\b",
-    re.IGNORECASE,
-)
-
-
-def claims_completion(text: str, title: str) -> bool:
-    """Does the text, apart from the task's own title, say something has already happened?"""
-    return _COMPLETION_RE.search(text.replace(title.rstrip(" ."), "")) is not None
 
 
 def test_secretary_request_uses_fast_model_and_minimal_thinking():
@@ -107,7 +95,7 @@ def test_task_title_becomes_a_proposal():
     assert reply.action.tool == "create_task"
     assert reply.action.args == {"title": "Book the room"}
     assert reply.action.summary == "Create task 'Book the room'"
-    assert reply.text == "I can create a task: Book the room."
+    assert reply.text == "I can add that. I can create a task: Book the room."
 
 
 @pytest.mark.parametrize("title", ["Book the room", "Book the room."])
@@ -135,12 +123,70 @@ def test_invariant_proposed_action_runs_only_after_approval(model_words):
     assistant.handle(Heard("alice", "Red Water, create a task to book the room"))
 
     assert len(tts.spoken) == 1
-    assert not claims_completion(tts.spoken[0], "Book the room")
+    assert not claims_completion(tts.spoken[0])
     assert tts.spoken[0] == "I can create a task: Book the room. Shall I go ahead? (action #1)"
     assert tool.tasks == {}
     assert [a.status for a in assistant.actions.values()] == ["pending"]
     assistant.handle(Approve())
     assert list(tool.tasks.values()) == ["Book the room"]
+
+
+ADVICE = "Friday is risky. We could ship Monday instead. I recommend Monday."
+
+
+def test_pm_keeps_its_recommendation_alongside_a_requested_task():
+    client = FakeClient(answer(ADVICE, "Review the release"))
+
+    reply = GeminiLLM(client).respond("should we ship Friday? add a task to review it", [])
+
+    assert reply.persona == "pm" and reply.action is not None
+    assert reply.text == f"{ADVICE} I can create a task: Review the release."
+
+
+def test_only_the_completion_sentence_is_removed_next_to_a_proposal():
+    spoken = "I recommend Monday. I've scheduled a review. Friday leaves no buffer"
+
+    reply = GeminiLLM(FakeClient(answer(spoken, "Review"))).respond("follow up on this", [])
+
+    assert reply.text == "I recommend Monday. Friday leaves no buffer. I can create a task: Review."
+
+
+@pytest.mark.parametrize(
+    ("spoken", "expected"),
+    [
+        ("I've added that task.", NOT_DONE_TEXT),
+        ("Done! The task has been created.", NOT_DONE_TEXT),
+        ("I recommend Monday. I've scheduled a review.", "I recommend Monday."),
+    ],
+)
+def test_invariant_false_completion_claim_without_a_proposal_is_not_spoken(spoken, expected):
+    clock = FakeClock()
+    tts = FakeTTS(clock)
+    llm = GeminiLLM(FakeClient(answer(spoken)), clock=clock)
+    assistant = Assistant(llm, tts, {}, clock)
+
+    assistant.handle(Heard("alice", "Red Water, add a task to book the room"))
+
+    assert tts.spoken == [expected]
+    assert assistant.actions == {}
+
+
+@pytest.mark.parametrize(
+    "request_text",
+    ["should we ship on Friday?", "what are we going to do about the release?"],
+)
+def test_invariant_unrequested_proposal_is_dropped_and_the_answer_kept(request_text):
+    clock = FakeClock()
+    tool = MockTaskTool()
+    tts = FakeTTS(clock)
+    llm = GeminiLLM(FakeClient(answer(ADVICE, "Schedule a review")), clock=clock)
+    assistant = Assistant(llm, tts, {tool.name: tool}, clock)
+
+    assistant.handle(Heard("alice", f"Red Water, {request_text}"))
+    assistant.handle(Approve())
+
+    assert tts.spoken == [ADVICE]
+    assert assistant.actions == {} and tool.tasks == {}
 
 
 def test_invariant_model_is_not_called_unless_red_water_is():
