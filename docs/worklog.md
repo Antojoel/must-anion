@@ -6,3 +6,4 @@ Append one line per finished task. This is the evidence for "a week of work in a
 | Date | Task | Who (human / agent role) | Time taken | Legacy est. | Notes |
 |---|---|---|---|---|---|
 | 2026-12-10 | E1 Repo skeleton + shared context | human + Claude Code | ~1h | 1–2 days | Rules, ADRs, task board, handoff, Makefile |
+| 2026-12-10 | E2 Agent roles (planner, builder, tester, reviewer) | human + Claude Code | ~30m | 1–2 days | Role files, ADR 0003, reviews format, role tests; found gap → E9 |

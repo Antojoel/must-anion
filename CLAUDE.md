@@ -28,12 +28,28 @@ must come with a test or eval that proves it still holds.
 | `docs/decisions/` | Decision log (ADRs). One file per decision, never rewritten — superseded instead. |
 | `docs/handoff.md` | Current state + next steps. Updated at the end of every work session. |
 | `docs/worklog.md` | Log of tasks done, by whom (human/agent role), time taken. Evidence for "a week in a day". |
+| `docs/reviews/` | Reviewer verdicts, one file per task (`<task-id>.md`). |
 | `src/redwater/` | Product code (Python). |
 | `tests/` | Unit/integration tests (pytest). |
 | `evals/` | Behaviour evals for the invariants (wake, interrupt, approval) + latency. |
 | `scripts/` | Dev automation (worktrees, overnight run, etc.). |
 | `reports/` | Generated reports (overnight runs, eval results). |
 | `.claude/agents/` | Agent role definitions (planner, builder, tester, reviewer). |
+
+## The team (roles)
+
+Defined in `.claude/agents/`. Why these roles and models: `docs/decisions/0003-agent-roles.md`.
+
+| Role | Job | Model | May change |
+|---|---|---|---|
+| **human (lead)** | Sets goals, resolves conflicts, approves, merges to `main` | — | anything |
+| **planner** | Goal → small tasks with acceptance criteria and parallel lanes | Opus | `docs/tasks.md`, new ADRs, handoff "Next up" |
+| **builder** | Builds one task in its own worktree, with tests, `make check` green | Sonnet | its task's code, tests, worklog line, its task row |
+| **tester** | Tries to break the work; tests and evals for the invariants | Sonnet | `tests/`, `evals/` only |
+| **reviewer** | Independent APPROVE / CHANGES verdict before merge | Opus | `docs/reviews/<task-id>.md` only |
+
+Flow per task: **planner → builder → tester → reviewer → human merges.**
+Call a role by name, e.g. "use the reviewer agent on task P2".
 
 ## Commands
 

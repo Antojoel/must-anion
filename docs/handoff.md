@@ -2,7 +2,14 @@
 
 _Update at the end of every work session (human or agent). Newest state on top._
 
-## Current state — 2026-12-10, after hour 1
+## Current state — 2026-12-10, after E2
+
+- Agent team defined in `.claude/agents/`: planner (Opus), builder (Sonnet), tester (Sonnet),
+  reviewer (Opus). Roles table in `CLAUDE.md`; reasons in ADR 0003. Reviews go to `docs/reviews/`.
+- `tests/test_agent_roles.py` keeps the role files valid and their tool limits in place.
+- Known gap: path limits are instruction-level → E9 (path-guard hook).
+
+## Earlier — 2026-12-10, after hour 1
 
 - Repo skeleton in place: rules (`CLAUDE.md`), task board, decision log, worklog.
 - Stack decisions: [0001 agent tooling](decisions/0001-agent-environment-tooling.md) (accepted),
@@ -11,7 +18,7 @@ _Update at the end of every work session (human or agent). Newest state on top._
 
 ## Next up
 
-1. E2 — agent role definitions.
+1. Review + merge E2 (first real use of the reviewer agent).
 2. E3/E4 — worktree script and full `make check` gate.
 3. P1 — audio spike to confirm the product stack on laptop (and Pi if reachable).
 

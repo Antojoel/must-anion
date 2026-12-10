@@ -9,13 +9,14 @@ Owner: `human`, or an agent role (`planner`, `builder`, `tester`, `reviewer`), o
 | ID | Task | Owner | Status | Branch |
 |---|---|---|---|---|
 | E1 | Repo skeleton, CLAUDE.md, ADRs, task board, handoff, worklog | human | done | main |
-| E2 | Agent role definitions in `.claude/agents/` (planner, builder, tester, reviewer) | human + Claude Code | doing | task/E2-agent-roles |
+| E2 | Agent role definitions in `.claude/agents/` (planner, builder, tester, reviewer) | human + Claude Code | review | task/E2-agent-roles |
 | E3 | Worktree script: create/list/remove a worktree per task | | todo | |
 | E4 | `make check` gate: ruff + pytest + evals, with a summary output | | todo | |
 | E5 | Eval harness skeleton (`evals/`) with fakes for STT/LLM/TTS | | todo | |
 | E6 | Overnight run script (headless) + morning report in `reports/` | | todo | |
 | E7 | One-page setup diagram | | todo | |
 | E8 | README handoff: clone → running in ≤3 commands | | todo | |
+| E9 | Path-guard hook: enforce each role's allowed paths (found in E2) | | todo | |
 
 ## Part 2 — Red Water product (40%)
 
