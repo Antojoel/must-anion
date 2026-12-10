@@ -27,7 +27,7 @@ Every task needs acceptance criteria in the **Acceptance criteria** section at t
 | ID | Task | Owner | Status | Branch |
 |---|---|---|---|---|
 | P1 | Audio pipeline: mic in, VAD, STT (faster-whisper) | lead | done | task/P1-audio-in (merged) |
-| P2 | Wake logic: name match + push-to-talk; stays quiet otherwise — logic done in E5 (`core.strip_wake`); wire STT → `Heard`. Also: hyphen false trigger (E5 N1), trailing-name scenario | builder | done | task/P2-wake-logic-name (merged) |
+| P2 | Wake logic: name match + push-to-talk; stays quiet otherwise — logic done in E5 (`core.strip_wake`); wire STT → `Heard`. Also: hyphen false trigger (E5 N1), trailing-name scenario | lead | done | task/P2-wake-logic-name (merged) |
 | P3 | TTS (Piper) with cancellable playback | builder | done | task/P3-tts-piper (merged) |
 | P4 | Barge-in: stop speaking when user talks — logic done in E5; wire VAD → `SpeechStarted`. Also: cancel a late model reply when a human starts talking (E5 #7); STT runs on the VAD thread, so move transcription off it (review P1 #6) | lead | done | delivered in task/P2-wake-logic-name (merged) |
 | P5 | Persona router: Secretary (fast) vs PM/PO (deep) | builder | done | task/P5-gemini-personas (merged) |
