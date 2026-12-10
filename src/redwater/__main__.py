@@ -168,7 +168,10 @@ def main(argv: list[str] | None = None) -> int:
         print("\n— Session summary —")
         for status_line in app.status_lines():
             print(status_line)
+        summary_path = app.write_summary()  # decisions (if asked for) + the action items
         print(f"Log: {log_path.relative_to(ROOT)}", flush=True)
+        if summary_path is not None:
+            print(f"Meeting summary: {summary_path.relative_to(ROOT)}", flush=True)
     return 0
 
 

@@ -1,0 +1,42 @@
+{
+  "name": "approval_summary_reports_actions_and_proposes_nothing",
+  "invariant": "approval",
+  "description": "The meeting summary lists action items from the approval log and never proposes or runs anything.",
+  "events": [
+    {
+      "type": "heard",
+      "speaker": "alice",
+      "text": "We agreed to ship on Friday."
+    },
+    {
+      "type": "heard",
+      "speaker": "bob",
+      "text": "Red Water, add a task to book the venue."
+    },
+    {
+      "type": "approve"
+    },
+    {
+      "type": "heard",
+      "speaker": "alice",
+      "text": "Red Water, create a task to email the client."
+    },
+    {
+      "type": "heard",
+      "speaker": "bob",
+      "text": "Red Water, summarise the meeting."
+    }
+  ],
+  "expect": {
+    "tasks": [
+      "book the venue"
+    ],
+    "action_statuses": [
+      "executed",
+      "pending"
+    ],
+    "spoken_contains": [
+      "action items: 1 done, 1 waiting for approval"
+    ]
+  }
+}

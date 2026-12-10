@@ -27,6 +27,7 @@ from redwater.core import (
     PlaybackFinished,
     Reject,
     SpeechStarted,
+    SummaryRequested,
     Undo,
 )
 from redwater.fakes import FakeClock, FakeLLM, FakeTTS
@@ -47,6 +48,7 @@ EVENTS: dict[str, tuple[Any, set[str]]] = {
     "approve": (lambda e: Approve(e.get("action_id")), {"action_id"}),
     "reject": (lambda e: Reject(e.get("action_id")), {"action_id"}),
     "undo": (lambda e: Undo(e.get("action_id")), {"action_id"}),
+    "summary": (lambda e: SummaryRequested(), set()),  # the Summary button (P7)
 }
 
 

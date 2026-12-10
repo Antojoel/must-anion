@@ -23,3 +23,4 @@ Append one line per finished task. This is the evidence for "a week of work in a
 | 2026-12-10 | P16 default local model qwen3.5:4b from make llm (11/12, 865 ms) | lead | ~10m | 0.5 day | measured 0.8b/2b/4b |
 | 2026-12-10 | P17 Kokoro-82M voice (kokoro-onnx int8) default, Piper kept, live engine/voice switch + preview in web UI | lead (builder role) | ~35m | 1–2 days | measured int8 240–500 ms/sentence; live switch checked via UI |
 | 2026-12-10 | E11 check.py hardening: per-step timeout, no crash, no stale report, pasteable ids, dirty incl. untracked | lead | ~15m | 0.5 day | 5 new tests |
+| 2026-12-10 | P7 meeting summary: voice/button/'/m'/key M; model gives decisions + open questions (≤3 spoken sentences), action items from the approval log (never invented); panel in the page; <session>-summary.md | lead | ~35m | 1 day | evals caught 2 false triggers ('what did we decide about X', 'in 10 minutes') |

@@ -54,8 +54,8 @@ def test_called_by_name_answers_and_shows_the_reply() -> None:
 
 def test_button_addresses_the_next_line_only() -> None:
     app, tts, _, _ = make_app()
-    run(app, ButtonPressed(), Heard("you", "summarise please"), Heard("you", "thanks"))
-    assert tts.spoken == ["Answer to: summarise please"]
+    run(app, ButtonPressed(), Heard("you", "list the risks please"), Heard("you", "thanks"))
+    assert tts.spoken == ["Answer to: list the risks please"]
 
 
 # ---- invariant 2: stops when interrupted ----

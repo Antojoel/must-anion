@@ -30,7 +30,7 @@
     "llm_calls": 3,
     "spoken_contains": [
       "what's next on the list",
-      "summarize the decisions",
+      "summarise this meeting",
       "remind us of the deadline"
     ]
   }

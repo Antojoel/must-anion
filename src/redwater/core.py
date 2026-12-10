@@ -65,7 +65,21 @@ class Undo:
     action_id: int | None = None  # None = the latest executed action
 
 
-Event = Heard | SpeechStarted | ButtonPressed | PlaybackFinished | Approve | Reject | Undo
+@dataclass(frozen=True)
+class SummaryRequested:
+    """The Summary button (web page, or /m): a person asked for the meeting summary."""
+
+
+Event = (
+    Heard
+    | SpeechStarted
+    | ButtonPressed
+    | PlaybackFinished
+    | Approve
+    | Reject
+    | Undo
+    | SummaryRequested
+)
 
 
 # ---------- state ----------
@@ -125,6 +139,52 @@ _QUESTION_START = re.compile(
 _STARTS_WITH_REQUEST = re.compile(
     rf"^\s*(?:{_REQUEST_WORDS}|summari[sz]e|list|note)\b(?![\-'’])", re.I
 )
+
+
+# "Red Water, summarise the meeting" / "give us a recap" / "wrap up" -> the meeting summary (P7).
+SUMMARY_RE = re.compile(
+    # Not "minutes" ("remind us in 10 minutes") nor "what did we decide about X" (a question).
+    r"\b(?:summar(?:y|i[sz]e|i[sz]ing)|recap|wrap(?:\s|-)?up|meeting\s+minutes)\b",
+    re.IGNORECASE,
+)
+SUMMARY_REQUEST = (
+    "Summarise this meeting so far for the people in it, in at most 2 short spoken sentences: "
+    "the decisions made and the open questions, with who owns what if someone was named. Use "
+    "only what was said in the transcript; if nothing was decided, say so. Do not propose any "
+    "action."
+)
+SPOKEN_SENTENCES = 3
+_SENTENCE_END = re.compile(r"(?<=[.!?])\s+")
+_STATUS_WORDS = {
+    "executed": "done",
+    "pending": "waiting for approval",
+    "undone": "undone",
+    "rejected": "rejected",
+}
+
+
+@dataclass
+class MeetingSummary:
+    spoken: str  # what Red Water said (at most SPOKEN_SENTENCES sentences)
+    overview: str  # the model's summary: decisions and open questions
+    action_items: list[dict[str, Any]]  # from the approval log, never invented
+    lines_heard: int
+
+    def markdown(self) -> str:
+        out = ["# Meeting summary", "", self.overview or "Nothing to summarise yet.", ""]
+        out += ["## Action items", ""]
+        if not self.action_items:
+            out.append("- None proposed.")
+        for item in self.action_items:
+            owner = f" — owner: {item['owner']}" if item.get("owner") else ""
+            out.append(f"- #{item['id']} {item['summary']} ({item['status']}){owner}")
+        out += ["", f"_{self.lines_heard} lines heard._", ""]
+        return "\n".join(out)
+
+
+def first_sentences(text: str, n: int) -> str:
+    parts = [p for p in _SENTENCE_END.split(text.strip()) if p]
+    return " ".join(parts[:n])
 
 
 def strip_wake(text: str) -> str | None:
@@ -211,6 +271,7 @@ class Assistant:
         self._ids = itertools.count(1)
         self._asked_at_ms: float | None = None  # when we last asked "Shall I go ahead?"
         self._done_at_ms: float | None = None  # when we last said "Done"
+        self.summaries: list[MeetingSummary] = []  # every summary given, latest last (P7)
 
     # ---- public API ----
 
@@ -234,6 +295,9 @@ class Assistant:
             self._on_reject(event.action_id)
         elif isinstance(event, Undo):
             self._on_undo(event.action_id)
+        elif isinstance(event, SummaryRequested):
+            # The button is a call (invariant 1): speak the summary.
+            self._summarise(self.clock.now_ms(), self._speech_seq(), asked_by_voice=False)
         else:
             raise TypeError(f"Unknown event: {event!r}")
 
@@ -254,6 +318,9 @@ class Assistant:
         seq = event.speech_seq if event.speech_seq is not None else self._speech_seq()
         if self.tts.speaking:
             self.tts.stop()  # a new request replaces whatever we were still saying
+        if SUMMARY_RE.search(request):
+            self._summarise(heard_at, seq, asked_by_voice=True)
+            return
         reply = self.llm.respond(request or "(called with no request)", self.transcript)
         if self._speech_seq() != seq:
             self.metrics.dropped_replies += 1
@@ -266,6 +333,51 @@ class Assistant:
             self._asked_at_ms = self.clock.now_ms()
         else:
             self._say(reply.text, heard_at)
+
+    # ---- meeting summary (P7) ----
+
+    def action_items(self) -> list[dict[str, Any]]:
+        """Action items straight from the approval log: never invented by the model."""
+        return [
+            {
+                "id": a.id,
+                "summary": a.proposal.summary or a.proposal.tool,
+                "status": _STATUS_WORDS.get(a.status, a.status),
+                "owner": a.proposal.args.get("owner") or a.proposal.args.get("assignee"),
+            }
+            for a in self.actions.values()
+        ]
+
+    def summary(self, overview: str = "") -> MeetingSummary:
+        """The summary as it stands (no model call): used at the end of a session too."""
+        return MeetingSummary("", overview, self.action_items(), len(self.transcript))
+
+    def _summarise(self, heard_at: float, seq: int, asked_by_voice: bool) -> None:
+        if self.tts.speaking:
+            self.tts.stop()
+        result = self.summary()
+        if asked_by_voice:
+            result.lines_heard -= 1  # the request itself is not meeting content
+        if result.lines_heard == 0:
+            result.spoken = "There's nothing to summarise yet."
+        else:
+            reply = self.llm.respond(SUMMARY_REQUEST, self.transcript)
+            if self._speech_seq() != seq:
+                self.metrics.dropped_replies += 1
+                return  # someone started talking: don't talk over them
+            # A summary never proposes anything (invariant 3): reply.action is ignored.
+            result.overview = reply.text.strip()
+            spoken = first_sentences(result.overview, SPOKEN_SENTENCES - 1)
+            items = result.action_items
+            if items:
+                counts: dict[str, int] = {}
+                for item in items:
+                    counts[item["status"]] = counts.get(item["status"], 0) + 1
+                parts = [f"{n} {status}" for status, n in counts.items()]
+                spoken += f" Action items: {', '.join(parts)}."
+            result.spoken = spoken.strip()
+        self.summaries.append(result)
+        self._say(result.spoken, heard_at)
 
     def _voice_decision(self, request: str | None, text: str) -> bool:
         """Spoken approve / reject / undo. Addressed ("Red Water, go ahead") works any time;

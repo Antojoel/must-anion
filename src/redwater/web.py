@@ -8,7 +8,7 @@ a browser must come from this page's own Origin, and commands must be JSON.
     GET  /             the page (web/index.html)
     GET  /events       text/event-stream: snapshot, then live messages (App.publish)
     POST /api/command  {"cmd": "approve"|"reject"|"undo", "id"?: n}
-                       {"cmd": "button"} | {"cmd": "say", "text": "..."}
+                       {"cmd": "button"} | {"cmd": "summary"} | {"cmd": "say", "text": "..."}
                        {"cmd": "voice", "engine": "kokoro"|"piper", "voice"?: id, "preview"?: bool}
 """
 
@@ -23,7 +23,7 @@ from pathlib import Path
 from typing import Any
 
 from redwater.app import App
-from redwater.core import Approve, ButtonPressed, Event, Heard, Reject, Undo
+from redwater.core import Approve, ButtonPressed, Event, Heard, Reject, SummaryRequested, Undo
 
 PAGE = Path(__file__).parent / "web" / "index.html"
 HISTORY = 300  # messages replayed to a browser that connects mid-meeting
@@ -51,6 +51,8 @@ def command_to_event(body: dict[str, Any]) -> Event | None:
         return Undo(action_id)
     if cmd == "button":
         return ButtonPressed()
+    if cmd == "summary":
+        return SummaryRequested()
     if cmd == "say":
         text = body.get("text")
         if isinstance(text, str) and text.strip():

@@ -32,9 +32,11 @@ from redwater.core import (
     ButtonPressed,
     Event,
     Heard,
+    MeetingSummary,
     PlaybackFinished,
     Reject,
     SpeechStarted,
+    SummaryRequested,
     Undo,
     strip_wake,
 )
@@ -48,6 +50,7 @@ HELP = """Commands (type and press Enter):
   /r [id]       reject it
   /u [id]       undo the latest done action (or #id)
   /s            status: actions and metrics
+  /m            meeting summary (or say "Red Water, summarise the meeting")
   /q            quit (prints the session summary)"""
 
 
@@ -123,6 +126,8 @@ def parse_command(line: str, speaker: str = "you") -> Event | str | None:
             return "quit"
         case "s" | "status":
             return "status"
+        case "m" | "summary":
+            return SummaryRequested()
         case _:
             return "help"
 
@@ -201,6 +206,9 @@ class App:
             },
             "speaking": self.tts.speaking,
             "voice": self.voices.options() if self.voices is not None else None,
+            "summary": (
+                self.assistant.summaries[-1].markdown() if self.assistant.summaries else None
+            ),
         }
 
     # ---- voice switching (P17): any thread ----
@@ -308,6 +316,10 @@ class App:
             self.publish({"type": "button"})
         elif isinstance(event, PlaybackFinished):
             self.publish({"type": "state", "state": "idle"})
+        elif isinstance(event, SummaryRequested):
+            self.show("📝 summary requested")
+            self.publish({"type": "state", "state": "thinking"})
+        summaries = len(self.assistant.summaries)
         dropped = self.assistant.metrics.dropped_replies
         try:
             self.assistant.handle(event)
@@ -317,6 +329,8 @@ class App:
         if self.assistant.metrics.dropped_replies > dropped:
             self.show("   🤐 (reply dropped: someone started talking while I was thinking)")
             self.publish({"type": "notice", "text": "Reply dropped: someone started talking"})
+        if len(self.assistant.summaries) > summaries:
+            self._publish_summary(self.assistant.summaries[-1])
         changed = self._show_action_changes()
         if isinstance(event, Approve | Reject) and not changed:
             self.show("   (nothing pending to approve or reject)")
@@ -393,6 +407,29 @@ class App:
             f"{m.dropped_replies}"
         )
         return lines
+
+    def _publish_summary(self, summary: MeetingSummary) -> None:
+        markdown = summary.markdown()
+        self.publish({"type": "summary", "markdown": markdown, "spoken": summary.spoken})
+        self.write_summary(summary)
+
+    def summary_path(self) -> Path | None:
+        if self.log_path is None:
+            return None
+        return self.log_path.with_name(self.log_path.stem + "-summary.md")
+
+    def write_summary(self, summary: MeetingSummary | None = None) -> Path | None:
+        """Write the latest summary (or the action log, if none was asked for) next to the
+        session log: reports/sessions/<id>-summary.md."""
+        path = self.summary_path()
+        if path is None:
+            return None
+        if summary is None:
+            latest = self.assistant.summaries[-1] if self.assistant.summaries else None
+            summary = self.assistant.summary(latest.overview if latest else "")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(summary.markdown(), encoding="utf-8")
+        return path
 
     def _log(self, event: Event) -> None:
         if self.log_path is None:
