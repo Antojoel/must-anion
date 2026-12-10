@@ -28,7 +28,8 @@ must come with a test or eval that proves it still holds.
 | `docs/decisions/` | Decision log (ADRs). One file per decision, never rewritten — superseded instead. |
 | `docs/handoff.md` | Current state + next steps. Updated at the end of every work session. |
 | `docs/worklog.md` | Log of tasks done, by whom (human/agent role), time taken. Evidence for "a week in a day". |
-| `docs/reviews/` | Reviewer verdicts, one file per task (`<task-id>.md`). |
+| `docs/reviews/` | Reviewer verdicts, one file per task (`<task-id>.md`); `INDEX.md` = all rounds at a glance. |
+| `docs/agent-runs/` | Record of every agent run: readable transcript (`.md`) + full trace (`.jsonl`). |
 | `src/redwater/` | Product code (Python). |
 | `tests/` | Unit/integration tests (pytest). |
 | `evals/` | Behaviour evals for the invariants (wake, interrupt, approval) + latency. |
@@ -49,7 +50,7 @@ Defined in `.claude/agents/`. Why these roles and models: `docs/decisions/0003-a
 | **reviewer** | Independent APPROVE / CHANGES verdict before merge | Opus | `docs/reviews/<task-id>.md` only |
 
 Flow per task: **planner → builder → tester → reviewer → human merges.**
-Call a role by name, e.g. "use the reviewer agent on task P2".
+Run a role with `scripts/agent.py run <role> <ID> "<prompt>"` so the run is recorded for review and the demo.
 
 ## Commands
 
@@ -60,10 +61,13 @@ make check    # lint + format + tests + evals — THE gate. Must pass before any
 make test     # tests only
 make run      # run the app locally
 
-scripts/task.py start <ID>   # claim a task: branch + worktree in ../redwater-wt/<ID> + board row
+scripts/task.py start <ID>   # claim a task: branch + worktree in ../must-anion-wt/<ID> + board row
 scripts/task.py list         # task worktrees and their status
 scripts/task.py review <ID>  # builder: doing -> review
 scripts/task.py merge <ID>   # lead: needs APPROVE in docs/reviews/<ID>.md + make check; then cleans up
+
+scripts/agent.py run <role> <ID> "<prompt>"   # run an agent; full record in docs/agent-runs/<ID>/
+scripts/agent.py index                         # refresh docs/reviews/INDEX.md (all review rounds)
 ```
 
 ## Working rules (agents and humans)
@@ -72,7 +76,7 @@ scripts/task.py merge <ID>   # lead: needs APPROVE in docs/reviews/<ID>.md + mak
 2. **Claim a task** with `scripts/task.py start <ID>`. Task **status** changes only through
    `scripts/task.py` (start / review / merge), which commits the board on `main`. Never edit
    `docs/tasks.md` on a task branch — parallel branches would conflict on it.
-3. **One task = one branch = one git worktree** (`../redwater-wt/<task-id>`, made by the script). A task's worktree
+3. **One task = one branch = one git worktree** (`../must-anion-wt/<task-id>`, made by the script). A task's worktree
    belongs to that task: its roles work in it **one at a time**, in the order builder → tester →
    reviewer. Never edit a different task's worktree. Never commit directly to `main` except for
    docs-only bookkeeping (claiming tasks, status changes).
