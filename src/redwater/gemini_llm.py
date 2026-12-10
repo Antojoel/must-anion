@@ -47,6 +47,7 @@ TIMEOUT_TEXT = "Sorry, that took too long. Please ask me again."
 ERROR_TEXT = "Sorry, I couldn't get an answer just now."
 NOT_DONE_TEXT = "I can't create that right now."  # the model only claimed to have acted
 NOTED_TEXT = "That's in the meeting transcript."  # same, but only a note was asked for
+NO_ANSWER_TEXT = "Sorry, I don't have an answer to that."  # same, but no task was asked for
 
 RESPONSE_SCHEMA: dict[str, Any] = {
     "type": "object",
@@ -185,7 +186,10 @@ def _parse(text: str | None, request: str, persona: Persona) -> Reply:
         raise ValueError("model output has nothing to say")
     kept = drop_completion_claims(spoken)
     if not title:
-        fallback = NOTED_TEXT if is_note_request(request) else NOT_DONE_TEXT
+        if is_note_request(request):
+            fallback = NOTED_TEXT
+        else:
+            fallback = NOT_DONE_TEXT if asks_for_task(request) else NO_ANSWER_TEXT
         return Reply(kept or fallback, persona=persona.name)
     kept = drop_offers(kept)
     action = ActionProposal("create_task", {"title": title}, f"Create task '{title}'")

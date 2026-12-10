@@ -72,6 +72,38 @@ _CLAIM_RE = re.compile(
     re.IGNORECASE,
 )
 
+# "I'll note one risk: ..." only introduces an answer. These narrow forms are not promises; only
+# the opening is ignored, so a claim later in the sentence still counts. Anything else is a promise.
+_SPEECH_VERB = r"(?:note|remind|mark|follow\s+up|update)"
+# before a colon, these show something is really being acted on ("I'll note the action: ...")
+_ACTED_ON = (
+    r"(?:tasks?|actions?|to-?dos?|reminders?|follow[\s-]?ups?|tickets?|invites?|calendar|list|"
+    r"board|minutes|notes|plan|doc(?:ument)?|down|later|tomorrow|done|completed?|with)"
+)
+# "and send the invite" after the introduction is still a promise
+_NO_SECOND_ACT = rf"(?![^.!?]*\b(?:and|then)\s+(?:(?:also|then)\s+)*{_ACT}\b)"
+# "that" must start a clause: "I'll note that Friday is tight", not "I'll note that one."
+_THAT_CLAUSE = (
+    r"that\s+(?:(?=(?:we|you|they|he|she|there)\b)|"
+    r"(?!(?:in|on|for|as|to|one|down)\b)(?![^.!?]*\bdown\s*(?:[.!?,]|$))"
+    r"(?=[^.!?]*?(?:n['’]t\b|\b(?:is|are|was|were|has|have|had|will|can|cannot|could|should|"
+    r"would|may|might|must|needs?|owns?|leaves?|depends?|remains?)\b)))"
+)
+_INTRO_RE = re.compile(
+    rf"\b(?:I|we){_FUTURE}\s+{_ADVERBS}(?:"
+    # "I'll note one risk: there is no buffer"
+    rf"{_SPEECH_VERB}\b(?![^:.!?]*\b{_ACTED_ON}\b)[^:.!?]{{0,60}}:(?=\s*\w)|"
+    # "I'll remind everyone that Friday is tight"
+    rf"{_NO_SECOND_ACT}(?:note|(?:remind|update)\s+(?:you|everyone|everybody|us|the\s+team))\s+"
+    rf"{_THAT_CLAUSE}|"
+    # "I'll mark this as high risk because ..."
+    rf"{_NO_SECOND_ACT}mark\s+(?!(?:the\s+)?{_ACTED_ON}\b)(?:[\w'’-]+\s+){{1,3}}as\s+(?:an?\s+)?"
+    r"(?:(?:high|medium|low|major|minor|big|serious|key|real)[\s-]+)?"
+    r"(?:risk|risky|concern|blocker)\b(?=\s*:|,?\s+(?:because|since)\b)"
+    r")",
+    re.IGNORECASE,
+)
+
 # Honest recall of what was said: only note-taking verbs with a clear "back then"
 _PAST = (
     r"(?:earlier|previously|yesterday|last\s+(?:week|time|meeting)|"
@@ -98,9 +130,18 @@ _OFFER_RE = re.compile(
     re.IGNORECASE,
 )
 
+# The approval question, which core adds itself. `lead` is whatever the model said before it.
+_APPROVAL_RE = re.compile(
+    r"^(?P<lead>.*?)(?:^\W*|\s*[,;:–—]\s*|\s+-\s+)(?:(?:so|and|ok(?:ay)?)\b,?\s*)?"
+    r"(?:(?:shall|should|can|may)\s+I|(?:would\s+you\s+like|do\s+you\s+want)\s+me\s+to)\s+"
+    r"(?:go\s+ahead|proceed)(?:\s+(?:with|and)\b[^,;.!?]*)?(?:\s+now)?\s*[.!?]*$",
+    re.IGNORECASE,
+)
+_CONDITION_RE = re.compile(r"^\W*(?:if|unless|once|when|before|after)\b", re.IGNORECASE)
+
 _NOTE_REQUEST_RE = re.compile(
     r"^\W*(?:(?:please|also|and|(?:can|could|would|will)\s+you|as\s+(?:the\s+)?secretary)\b\W*)*"
-    r"(?:note|(?:make|take)\s+a\s+note)\b",
+    r"(?:note|(?:make|take)\s+a\s+note|jot\s+down\s+that|remember\s+that)\b",
     re.IGNORECASE,
 )
 
@@ -119,7 +160,8 @@ _TASK_INTENT_RE = re.compile(
 
 def claims_completion(sentence: str) -> bool:
     """Does this sentence say Red Water has done, is doing or will do something?"""
-    return _CLAIM_RE.search(_RECALL_RE.sub("", sentence)) is not None
+    rest = _INTRO_RE.sub("", _RECALL_RE.sub("", sentence))
+    return _CLAIM_RE.search(rest) is not None
 
 
 def drop_completion_claims(text: str) -> str:
@@ -128,12 +170,21 @@ def drop_completion_claims(text: str) -> str:
 
 
 def drop_offers(text: str) -> str:
-    """The text without sentences that merely offer the proposal again; may be empty."""
-    return " ".join(s for s in _sentences(text) if not _OFFER_RE.search(s))
+    """The text without repeats of the proposal or approval question; may be empty."""
+    kept = (_drop_approval_question(s) for s in _sentences(text))
+    return " ".join(s for s in kept if s and not _OFFER_RE.search(s))
+
+
+def _drop_approval_question(sentence: str) -> str:
+    match = _APPROVAL_RE.search(sentence)
+    if match is None:
+        return sentence
+    lead = match["lead"].strip()
+    return "" if _CONDITION_RE.search(lead) else lead
 
 
 def is_note_request(request: str) -> bool:
-    """Was Red Water only asked to note something ("note that ...")?"""
+    """Was Red Water asked to note something ("note that ...", "remember that ...")?"""
     return _NOTE_REQUEST_RE.search(request) is not None
 
 

@@ -56,6 +56,25 @@ from redwater.speech_guard import (
         "We have set a reminder.",
         "We've got that noted.",
         "I've done that.",
+        # speech verbs that act on something, not just introduce an answer
+        "I'll note that.",
+        "I'll note that down.",
+        "I'll note that one.",
+        "I'll note that action item.",
+        "I'll note that in the minutes.",
+        "I'll note that one down for Bob, who is away.",
+        "I'll note the action: Bob books the room.",
+        "I'll remind you tomorrow.",
+        "I'll remind everyone to book the room.",
+        "I'll mark it as done.",
+        "I'll mark the task as high risk because it is late.",
+        "I'll mark this as a blocker on the board.",
+        "I'll follow up with the vendor: they owe us a date.",
+        "I'll update the plan: ship Monday.",
+        "I'll note that Bob owns it and send the invite.",
+        "I'll mark this as high risk because it is late and add a task.",
+        "I'll note one risk: I've added a task.",
+        "I'll note one risk: no buffer, so I'll book another day.",
         # recall does not excuse a claim in the same sentence
         "I noted earlier that Bob owns it and I've added a task.",
         "I've added it before the deadline.",
@@ -95,6 +114,17 @@ def test_completion_claims_are_detected(sentence):
         "We have recorded two incidents.",
         "Once we've booked the room, send the invite.",
         "Bob will book the room.",
+        # speech verbs that only introduce content (review P11 #1)
+        "I'll note one risk: there is no test buffer.",
+        "I'll remind everyone that Friday is tight.",
+        "I'll mark this as high risk because testing is not done.",
+        "I'll follow up on that question: the answer is no.",
+        "I will note that testing isn't done.",
+        "I'll also note that we have no buffer.",
+        "I'll remind you that Bob owns the budget.",
+        "I'll update you: the build is failing.",
+        "I'm going to mark Friday as risky because nobody can test.",
+        "We'll remind everyone that Friday is tight.",
     ],
 )
 def test_ordinary_answers_are_kept(sentence):
@@ -187,6 +217,8 @@ def test_other_sentences_are_not_treated_as_offers(sentence):
         "please note we meet Monday",
         "can you make a note that Friday is tight",
         "as secretary, take a note: ship Monday",
+        "jot down that Bob owns the budget",
+        "please remember that we meet Monday",
     ],
 )
 def test_note_requests_are_recognised(request_text):
@@ -195,7 +227,29 @@ def test_note_requests_are_recognised(request_text):
 
 @pytest.mark.parametrize(
     "request_text",
-    ["add a task to book the room", "what did the release notes say?", "book the room"],
+    [
+        "add a task to book the room",
+        "what did the release notes say?",
+        "book the room",
+        "do you remember that vendor?",
+    ],
 )
 def test_other_requests_are_not_note_requests(request_text):
     assert not is_note_request(request_text)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Friday is tight. Shall I go ahead?",
+        "Friday is tight. Should I proceed?",
+        "Friday is tight. Shall I go ahead and add it?",
+        "Friday is tight. Do you want me to go ahead with that?",
+        "Friday is tight, so shall I go ahead?",
+        "Friday is tight. I can add that, shall I go ahead?",
+        "Friday is tight. If you agree, shall I go ahead?",
+        "Shall I go ahead? Friday is tight.",
+    ],
+)
+def test_model_approval_question_is_removed(text):
+    assert drop_offers(text).rstrip(".") == "Friday is tight"

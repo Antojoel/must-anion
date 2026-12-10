@@ -12,6 +12,7 @@ from redwater.core import Approve, Assistant, Heard
 from redwater.fakes import FakeClock, FakeTTS
 from redwater.gemini_llm import (
     ERROR_TEXT,
+    NO_ANSWER_TEXT,
     NOT_DONE_TEXT,
     NOTED_TEXT,
     TIMEOUT_TEXT,
@@ -207,6 +208,56 @@ def test_note_request_gets_a_neutral_reply(spoken):
     assert tts.spoken == [NOTED_TEXT]
     assert not claims_completion(NOTED_TEXT)
     assert assistant.actions == {}
+
+
+@pytest.mark.parametrize(
+    "request_text", ["jot down that Bob owns the budget", "remember that we meet Monday"]
+)
+def test_other_note_wordings_get_the_note_reply(request_text):
+    reply = GeminiLLM(FakeClient(answer("Noted."))).respond(request_text, [])
+
+    assert (reply.text, reply.action) == (NOTED_TEXT, None)
+
+
+@pytest.mark.parametrize(
+    ("request_text", "spoken"),
+    [
+        ("what's the biggest risk for Friday?", "I'll note one risk: there is no test buffer."),
+        ("should we ship Friday?", "I'll remind everyone that Friday is tight."),
+        ("how risky is Friday?", "I'll mark this as high risk because testing is not done."),
+        ("can we ship Friday?", "I'll follow up on that question: the answer is no."),
+    ],
+)
+def test_answer_introduced_by_a_speech_verb_is_kept(request_text, spoken):
+    reply = GeminiLLM(FakeClient(answer(spoken))).respond(request_text, [])
+
+    assert (reply.text, reply.action) == (spoken, None)
+
+
+@pytest.mark.parametrize("spoken", ["I've booked it.", "I'll add that now."])
+def test_invariant_claim_without_a_task_request_gets_a_neutral_reply(spoken):
+    reply = GeminiLLM(FakeClient(answer(spoken))).respond("book the room", [])
+
+    assert (reply.text, reply.action) == (NO_ANSWER_TEXT, None)
+    assert not claims_completion(NO_ANSWER_TEXT)
+
+
+@pytest.mark.parametrize(
+    "model_words", ["Shall I go ahead?", "I can add that, shall I go ahead?", "Should I proceed?"]
+)
+def test_invariant_approval_is_asked_once_and_still_required(model_words):
+    clock = FakeClock()
+    tool = MockTaskTool()
+    tts = FakeTTS(clock)
+    llm = GeminiLLM(FakeClient(answer(model_words, "Book the room")), clock=clock)
+    assistant = Assistant(llm, tts, {tool.name: tool}, clock)
+
+    assistant.handle(Heard("alice", "Red Water, create a task to book the room"))
+
+    assert tts.spoken == ["I can create a task: Book the room. Shall I go ahead? (action #1)"]
+    assert tool.tasks == {}
+    assistant.handle(Approve())
+    assert list(tool.tasks.values()) == ["Book the room"]
 
 
 @pytest.mark.parametrize("spoken", ["I'll add that now.", "We've added it."])
