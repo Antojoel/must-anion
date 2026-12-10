@@ -20,6 +20,7 @@ import json
 import queue
 import threading
 import time
+from collections import deque
 from collections.abc import Callable
 from dataclasses import asdict, is_dataclass
 from datetime import datetime
@@ -51,6 +52,7 @@ HELP = """Commands (type and press Enter):
   /u [id]       undo the latest done action (or #id)
   /s            status: actions and metrics
   /m            meeting summary (or say "Red Water, summarise the meeting")
+  /x            stop Red Water talking now (Stop button, key S in the page)
   /q            quit (prints the session summary)"""
 
 
@@ -71,6 +73,7 @@ class ShowingTTS:
         self.inner = inner
         self.show = show
         self.publish = publish
+        self.echo: Any = None  # speaker mode: remembers what was said (P19)
 
     @property
     def speaking(self) -> bool:
@@ -79,6 +82,8 @@ class ShowingTTS:
     def speak(self, text: str) -> None:
         self.show(f"🔴 Red Water: {text}")
         self.publish({"type": "said", "text": text})
+        if self.echo is not None:
+            self.echo.note_said(text)
         self.inner.speak(text)
         self.publish({"type": "state", "state": "speaking" if self.inner.speaking else "idle"})
 
@@ -120,6 +125,8 @@ def parse_command(line: str, speaker: str = "you") -> Event | str | None:
             return Reject(action_id)
         case "u" | "undo":
             return Undo(action_id)
+        case "x" | "stop":  # stop talking now: the same path as a person talking over it
+            return SpeechStarted("stop button")
         case "b" | "button":
             return ButtonPressed()
         case "q" | "quit" | "exit":
@@ -164,6 +171,8 @@ class App:
         self._statuses: dict[int, str] = {}
         self._thread: threading.Thread | None = None
         self.voices: Any = None  # a VoiceManager when the voice can be switched (P17)
+        self.echo: Any = None  # an EchoGuard in speaker mode (P19); see enable_speaker_mode
+        self._echo_starts: deque[tuple[float, bool]] = deque(maxlen=50)
         self._voice_request = 0
         # Rebuilt by the core thread after every event; other threads read only this copy.
         self.latest_snapshot: dict[str, Any] = self.snapshot()
@@ -250,9 +259,34 @@ class App:
 
     # ---- input side: any thread ----
 
+    def _started_while_playing(self, ended_at: float) -> bool:
+        """Did the utterance that ended at `ended_at` start while Red Water was playing?"""
+        starts = [playing for t, playing in self._echo_starts if t <= ended_at]
+        return starts[-1] if starts else False
+
+    def enable_speaker_mode(self, guard: Any) -> None:
+        """No headphones: the echo guard learns what Red Water says and plays (P19)."""
+        self.echo = guard
+        self.tts.echo = guard
+
     def submit(self, event: Event) -> None:
         """Called from any thread (mic, speech-to-text, keyboard, voice)."""
+        if (
+            isinstance(event, Heard)
+            and event.ended_at is not None  # spoken, not typed
+            and self.echo is not None
+            # Only utterances that STARTED while Red Water played can be its echo; those are
+            # filtered even if they look like a call or a "go ahead": an echoed "Shall I go
+            # ahead?" must never approve its own proposal (review P19 round 3, B). A person's
+            # answer starts after playback and is never filtered.
+            and self.echo.is_own_voice(event.text, self._started_while_playing(event.ended_at))
+        ):
+            self.show(f"   🔇 ignored my own voice: {event.text}")
+            self.publish({"type": "notice", "text": f"Ignored my own voice: “{event.text}”"})
+            return
         if isinstance(event, SpeechStarted):
+            if self.echo is not None:
+                self._echo_starts.append((time.monotonic(), self.echo.playing()))
             with self._input_lock:
                 self.speech_seq = next(self._speech_starts)  # counted now, not when dequeued
                 self._start_times.append(time.monotonic())

@@ -67,6 +67,13 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--no-web", action="store_true", help="no web page (terminal only)")
     parser.add_argument("--port", type=int, default=8765, help="web page port (default 8765)")
     parser.add_argument("--no-browser", action="store_true", help="don't open the web page")
+    parser.add_argument("--mic", help="input device (part of its name); default: the system's")
+    parser.add_argument("--speaker", help="output device (part of its name); default: the system's")
+    parser.add_argument(
+        "--speaker-mode",
+        choices=("auto", "on", "off"),
+        help="echo guard for playing through loudspeakers (default auto: on for laptop speakers)",
+    )
     parser.add_argument(
         "--voice",
         choices=["kokoro", "piper"],
@@ -83,6 +90,9 @@ def main(argv: list[str] | None = None) -> int:
 
     print(f"Red Water {__version__}", flush=True)
     llm, llm_name = build_llm(args.offline, args.model)
+    speaker_mode = False
+    if not args.text and not args.mute:
+        speaker_mode = pick_devices(args.mic, args.speaker, args.speaker_mode)
 
     voices = None
     if args.mute:
@@ -106,7 +116,15 @@ def main(argv: list[str] | None = None) -> int:
         stt = WhisperTranscriber()
         print(f"Loading speech-to-text '{stt.model_size}' on {stt.device} ...", flush=True)
         stt.load()
-        segmenter = Segmenter(SileroVAD(), stt, app.submit, background_stt=True)
+        gate = None
+        if speaker_mode and not args.mute:
+            from redwater.echo import EchoGuard, ratio_from_env
+
+            guard = EchoGuard(ratio=ratio_from_env())
+            app.enable_speaker_mode(guard)
+            tts.on_block = guard.note_playback
+            gate = guard.allows
+        segmenter = Segmenter(SileroVAD(), stt, app.submit, background_stt=True, gate=gate)
         mic = Microphone(segmenter)
 
     if voices is not None:
@@ -133,7 +151,12 @@ def main(argv: list[str] | None = None) -> int:
             webbrowser.open(web.url)
     if mic is not None:
         mic.start()
-    mode = "typing only" if args.text else "listening (use headphones)"
+    if args.text:
+        mode = "typing only"
+    elif speaker_mode:
+        mode = "listening · speaker mode (echo guard on)"
+    else:
+        mode = "listening (headphones)"
     voice_name = f"{voices.engine} {voices.voice}" if voices is not None else "off"
     print(f"Model: {llm_name} · Mic: {mode} · Voice: {voice_name}")
     print(HELP)
@@ -173,6 +196,44 @@ def main(argv: list[str] | None = None) -> int:
         if summary_path is not None:
             print(f"Meeting summary: {summary_path.relative_to(ROOT)}", flush=True)
     return 0
+
+
+def pick_devices(mic: str | None, speaker: str | None, setting: str | None) -> bool:
+    """Choose the mic and speaker (by name, else the system defaults), print them, and say
+    whether speaker mode is on. The device list is read once here: plug headphones in first."""
+    import sounddevice as sd
+
+    from redwater.echo import speaker_mode_for
+
+    def find(name: str | None, kind: str) -> int | None:
+        if not name:
+            return None
+        hits = [
+            i
+            for i, d in enumerate(sd.query_devices())
+            if name.lower() in d["name"].lower() and d[f"max_{kind}_channels"] > 0
+        ]
+        if not hits:
+            raise SystemExit(f"No {kind} device matching '{name}'. Devices:\n{sd.query_devices()}")
+        if len(hits) > 1:
+            names = ", ".join(sd.query_devices(i)["name"] for i in hits)
+            print(f"'{name}' matches several {kind} devices ({names}); using the first", flush=True)
+        return hits[0]
+
+    sd.default.device = (find(mic, "input"), find(speaker, "output"))
+    try:
+        out_name = sd.query_devices(kind="output")["name"]
+        in_name = sd.query_devices(kind="input")["name"]
+    except sd.PortAudioError as err:  # e.g. a headless Pi, or a Bluetooth device just gone
+        raise SystemExit(
+            f"No default audio device ({err}). Pick one with --mic / --speaker. Devices:\n"
+            f"{sd.query_devices()}"
+        ) from err
+    on = speaker_mode_for(out_name, setting or os.getenv("REDWATER_SPEAKER_MODE") or "auto")
+    print(
+        f"Speaker: {out_name} · Mic: {in_name} · speaker mode: {'on' if on else 'off'}", flush=True
+    )
+    return on
 
 
 class _NoVoiceYet:

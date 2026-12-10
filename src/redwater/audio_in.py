@@ -199,11 +199,13 @@ class Segmenter:
         max_utterance_s: float = 20,
         pre_roll_ms: float = 320,  # audio kept from before the start, so first words aren't cut
         background_stt: bool = False,  # transcribe on its own thread (live app), see close()
+        gate: Callable[[np.ndarray], bool] | None = None,  # speaker mode: echo guard (P19)
     ) -> None:
         self.vad = vad
         self.transcriber = transcriber
         self.emit = emit
         self.speaker = speaker
+        self.gate = gate
         self.threshold = threshold
         self.start_frames = max(1, round(start_ms / FRAME_MS))
         self.end_frames = max(1, round(end_silence_ms / FRAME_MS))
@@ -234,6 +236,10 @@ class Segmenter:
         prob = self.vad(frame)
         voiced = prob >= self.threshold
         if not self.in_speech:
+            # Speaker mode: Red Water's own voice in the mic must not start an utterance
+            # (no false barge-in), but a person clearly louder than the echo still does.
+            if voiced and self.gate is not None and not self.gate(frame):
+                voiced = False
             self._pre_roll.append(frame)
             self._voiced_run = self._voiced_run + 1 if voiced else 0
             if self._voiced_run >= self.start_frames:

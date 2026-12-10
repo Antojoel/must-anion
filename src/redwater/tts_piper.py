@@ -170,6 +170,7 @@ class PiperTTS:
     ) -> None:
         self.synthesiser = synthesiser or PiperSynthesiser()
         self.sink_factory = sink_factory
+        self.on_block: Callable[[np.ndarray], None] | None = None  # speaker mode (P19)
         self.on_finished = on_finished
         # stop() call -> speaker silent, using the output delay the device reports
         self.last_stop_latency_ms: float | None = None
@@ -259,7 +260,10 @@ class PiperTTS:
         for start in range(0, len(audio), block):
             if utterance.cancel.is_set():
                 return
-            utterance.sink.write(audio[start : start + block])
+            chunk = audio[start : start + block]
+            if self.on_block is not None:
+                self.on_block(chunk)
+            utterance.sink.write(chunk)
 
     def _finish(self, utterance: _Utterance, failure: Exception | None) -> None:
         try:
