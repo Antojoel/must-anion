@@ -6,12 +6,15 @@
     TTS finished --> PlaybackFinished -----------------------------+
 
 Every event goes through the queue and is handled on one thread, so the core stays
-single-threaded. A human speech start is also counted the instant it happens (`speech_seq`),
-so a reply that arrives after someone started talking is dropped, not spoken over them.
+single-threaded. Two things happen at once on the input thread instead, because the core thread
+may be waiting for the model: a human speech start stops the voice immediately (barge-in), and
+it is counted (`speech_seq`), so a reply to an earlier utterance is dropped, not spoken over them.
 """
 
 from __future__ import annotations
 
+import bisect
+import dataclasses
 import itertools
 import json
 import queue
@@ -126,6 +129,8 @@ class App:
         self.tts = ShowingTTS(tts, self.show)
         self._speech_starts = itertools.count(1)
         self.speech_seq = 0
+        self._start_times: list[float] = []  # monotonic time of each human speech start
+        self._input_lock = threading.Lock()
         self.assistant = Assistant(
             llm,
             self.tts,
@@ -142,8 +147,23 @@ class App:
     # ---- input side: any thread ----
 
     def submit(self, event: Event) -> None:
+        """Called from any thread (mic, speech-to-text, keyboard, voice)."""
         if isinstance(event, SpeechStarted):
-            self.speech_seq = next(self._speech_starts)  # counted now, not when dequeued
+            with self._input_lock:
+                self.speech_seq = next(self._speech_starts)  # counted now, not when dequeued
+                self._start_times.append(time.monotonic())
+                # Barge-in happens here, on the input thread: the core thread may be busy
+                # waiting for the model, and the voice must not wait for it (review P2 #1).
+                if self.tts.speaking:
+                    self.tts.stop()
+                    self.assistant.metrics.interruptions += 1
+        elif isinstance(event, Heard) and event.speech_seq is None:
+            with self._input_lock:
+                if event.ended_at is None:  # typed: now
+                    seq = self.speech_seq
+                else:  # spoken: speech starts up to the moment the utterance ended
+                    seq = bisect.bisect_right(self._start_times, event.ended_at)
+            event = dataclasses.replace(event, speech_seq=seq)
         self.events.put(event)
 
     # ---- the one thread that runs the core ----

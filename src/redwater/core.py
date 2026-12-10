@@ -21,10 +21,16 @@ from redwater.interfaces import LLM, TTS, ActionProposal, Clock, Tool
 
 @dataclass(frozen=True)
 class Heard:
-    """A final transcript segment from a human."""
+    """A final transcript segment from a human.
+
+    `speech_seq`: the live app's count of human speech starts when this utterance *ended*
+    (so starts during transcription or queueing count as talking over the reply).
+    """
 
     speaker: str
     text: str
+    speech_seq: int | None = field(default=None, compare=False)
+    ended_at: float | None = field(default=None, compare=False)  # monotonic s, set by the mic
 
 
 @dataclass(frozen=True)
@@ -98,8 +104,12 @@ WAKE_RE = re.compile(
     rf")",
     re.IGNORECASE,
 )
-# Trailing call: "what's on the agenda, Red Water?" (a comma must set the name apart).
-TRAILING_RE = re.compile(rf",\s*(?:hey\s+)?{_NAME}\s*[.!?]*\s*$", re.IGNORECASE)
+# Trailing call: "what's on the agenda, Red Water?" (a comma must set the name apart). Only for
+# a question or a request ("Summarise that, Red Water."), not a statement ("I said, Red Water.").
+TRAILING_RE = re.compile(rf",\s*{_NAME}\s*([.!?]*)\s*$", re.IGNORECASE)
+_STARTS_WITH_REQUEST = re.compile(
+    rf"^\s*(?:{_REQUEST_WORDS}|summari[sz]e|list|note)\b(?![\-'’])", re.I
+)
 
 
 def strip_wake(text: str) -> str | None:
@@ -108,8 +118,11 @@ def strip_wake(text: str) -> str | None:
     if match:
         return text[match.end() :].strip()
     trailing = TRAILING_RE.search(text)
-    if trailing and text[: trailing.start()].strip():
-        return text[: trailing.start()].strip() + "?" * text.rstrip().endswith("?")
+    if trailing:
+        before = text[: trailing.start()].strip()
+        question = "?" in trailing.group(1)
+        if before and (question or _STARTS_WITH_REQUEST.match(before)):
+            return before + "?" * question
     return None
 
 
@@ -135,7 +148,6 @@ class Assistant:
         self.metrics = Metrics()
         self._button_armed = False
         self._ids = itertools.count(1)
-        self.last_proposed: int | None = None
 
     # ---- public API ----
 
@@ -168,7 +180,9 @@ class Assistant:
         if request is None:
             return  # not addressed: stay silent
         heard_at = self.clock.now_ms()
-        seq = self._speech_seq()
+        seq = event.speech_seq if event.speech_seq is not None else self._speech_seq()
+        if self.tts.speaking:
+            self.tts.stop()  # a new request replaces whatever we were still saying
         reply = self.llm.respond(request or "(called with no request)", self.transcript)
         if self._speech_seq() != seq:
             self.metrics.dropped_replies += 1
@@ -176,8 +190,7 @@ class Assistant:
         if reply.action is not None and reply.action.tool not in self.tools:
             self._say(f"Sorry, I can't do that here: no '{reply.action.tool}' tool.", heard_at)
         elif reply.action is not None:
-            action = self._propose(reply.action)
-            self.last_proposed = action.id
+            self._propose(reply.action)
             self._say(f"{reply.text} Shall I go ahead?", heard_at)
         else:
             self._say(reply.text, heard_at)

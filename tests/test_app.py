@@ -200,6 +200,10 @@ def test_mic_to_core_with_background_stt() -> None:
         ("Red Water add-on is broken", None),
         ("Red Water how-to is outdated", None),
         ("Red Water add a task to call Bob", "add a task to call Bob"),
+        # statements that end with the name are not calls (review P2 #4)
+        ("We should keep the old one, not the new one, Red Water.", None),
+        ("I said, hey Red Water.", None),
+        ("Okay, Red Water.", ""),  # greeting + name is a call (E5 rule)
     ],
 )
 def test_wake_rule_p2_additions(text: str, expected: str | None) -> None:
@@ -211,3 +215,51 @@ def test_approve_or_undo_with_nothing_to_act_on_says_so() -> None:
     run(app, Approve(), Undo())
     assert any("nothing pending" in line for line in shown)
     assert any("nothing to undo" in line for line in shown)
+
+
+# ---- review P2 fixes ----
+
+
+def test_barge_in_does_not_wait_for_the_core_thread() -> None:
+    """Review P2 #1: the voice stops inside submit(), even if the core thread is busy."""
+    app, tts, _, _ = make_app()
+    run(app, Heard("room", "Red Water, what is next?"))
+    assert tts.speaking
+    app.submit(SpeechStarted("room"))  # no drain: the core thread is 'stuck' on a model call
+    assert not tts.speaking
+    assert app.assistant.metrics.interruptions == 1
+    app.drain()
+    assert app.assistant.metrics.interruptions == 1  # not counted twice
+
+
+def test_speech_during_transcription_makes_the_reply_stale() -> None:
+    """Review P2 #2: someone starts talking after the utterance ended but before it is handled."""
+    import time
+
+    app, tts, _, _ = make_app()
+    app.submit(SpeechStarted("room"))  # the caller's own speech start
+    ended = time.monotonic()
+    time.sleep(0.01)
+    app.submit(SpeechStarted("room"))  # someone else, while speech-to-text was still running
+    app.submit(Heard("room", "Red Water, what is next?", ended_at=ended))
+    app.drain()
+    assert tts.spoken == [] and app.assistant.metrics.dropped_replies == 1
+
+
+def test_own_speech_start_does_not_make_the_reply_stale() -> None:
+    import time
+
+    app, tts, _, _ = make_app()
+    app.submit(SpeechStarted("room"))
+    time.sleep(0.01)
+    app.submit(Heard("room", "Red Water, what is next?", ended_at=time.monotonic()))
+    app.drain()
+    assert tts.spoken == ["Answer to: what is next?"]
+
+
+def test_typed_request_replaces_what_red_water_was_saying() -> None:
+    app, tts, _, _ = make_app()
+    run(app, Heard("you", "Red Water, what is next?"))
+    run(app, Heard("you", "Red Water, and then?"))
+    assert tts.spoken == ["Answer to: what is next?", "Answer to: and then?"]
+    assert len(tts.stopped_at_ms) == 1

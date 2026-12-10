@@ -213,7 +213,7 @@ class Segmenter:
         self.stt_ms: list[float] = []  # transcription time per utterance
         # Live: speech-to-text runs on its own thread so a new SpeechStarted (barge-in) is never
         # delayed behind a transcription (review P1 #6). Tests use the simpler inline mode.
-        self._stt_queue: queue.Queue[np.ndarray | None] | None = None
+        self._stt_queue: queue.Queue[tuple[np.ndarray, float] | None] | None = None
         self._stt_thread: threading.Thread | None = None
         if background_stt:
             self._stt_queue = queue.Queue()
@@ -265,23 +265,24 @@ class Segmenter:
         if speech_frames < self.min_speech_frames:
             return
         audio = np.concatenate(frames)
+        ended_at = time.monotonic()
         if self._stt_queue is not None:
-            self._stt_queue.put(audio)
+            self._stt_queue.put((audio, ended_at))
         else:
-            self._transcribe(audio)
+            self._transcribe(audio, ended_at)
 
-    def _transcribe(self, audio: np.ndarray) -> None:
+    def _transcribe(self, audio: np.ndarray, ended_at: float | None = None) -> None:
         start = time.perf_counter()
         text = self.transcriber.transcribe(audio)
         self.stt_ms.append((time.perf_counter() - start) * 1000)
         if text:
-            self.emit(Heard(self.speaker, text))
+            self.emit(Heard(self.speaker, text, ended_at=ended_at))
 
     def _stt_worker(self) -> None:
         assert self._stt_queue is not None
-        while (audio := self._stt_queue.get()) is not None:
+        while (item := self._stt_queue.get()) is not None:
             try:
-                self._transcribe(audio)
+                self._transcribe(*item)
             except Exception:  # one bad utterance must not end listening
                 import logging
 

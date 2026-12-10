@@ -317,3 +317,21 @@ def test_other_errors_are_not_retried(monkeypatch):
     llm = GeminiLLM(client)
     llm.respond("when do we meet?", [])
     assert len(client.requests) == 1 and not llm.calls[-1].ok
+
+
+def test_retry_stays_within_the_time_limit(monkeypatch):
+    """Review P2 #3: the retry only gets the time that is left."""
+    from redwater.fakes import FakeClock
+
+    monkeypatch.setattr("redwater.gemini_llm.RETRY_DELAY_S", 0)
+    clock = FakeClock()
+
+    class SlowBusy(BusyOnceClient):
+        def generate_content(self, *, model, contents, config):
+            clock.advance(5500)  # the busy answer took 5.5 s of a 6 s budget
+            return super().generate_content(model=model, contents=contents, config=config)
+
+    client = SlowBusy(answer("x"), RuntimeError("503 UNAVAILABLE"))
+    llm = GeminiLLM(client, clock=clock, fast_timeout_s=6.0)
+    llm.respond("when do we meet?", [])
+    assert len(client.requests) == 1  # < 1 s left: no retry
