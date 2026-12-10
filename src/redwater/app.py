@@ -71,6 +71,7 @@ class ShowingTTS:
         self.inner = inner
         self.show = show
         self.publish = publish
+        self.echo: Any = None  # speaker mode: remembers what was said (P19)
 
     @property
     def speaking(self) -> bool:
@@ -79,6 +80,8 @@ class ShowingTTS:
     def speak(self, text: str) -> None:
         self.show(f"🔴 Red Water: {text}")
         self.publish({"type": "said", "text": text})
+        if self.echo is not None:
+            self.echo.note_said(text)
         self.inner.speak(text)
         self.publish({"type": "state", "state": "speaking" if self.inner.speaking else "idle"})
 
@@ -164,6 +167,7 @@ class App:
         self._statuses: dict[int, str] = {}
         self._thread: threading.Thread | None = None
         self.voices: Any = None  # a VoiceManager when the voice can be switched (P17)
+        self.echo: Any = None  # an EchoGuard in speaker mode (P19); see enable_speaker_mode
         self._voice_request = 0
         # Rebuilt by the core thread after every event; other threads read only this copy.
         self.latest_snapshot: dict[str, Any] = self.snapshot()
@@ -250,8 +254,22 @@ class App:
 
     # ---- input side: any thread ----
 
+    def enable_speaker_mode(self, guard: Any) -> None:
+        """No headphones: the echo guard learns what Red Water says and plays (P19)."""
+        self.echo = guard
+        self.tts.echo = guard
+
     def submit(self, event: Event) -> None:
         """Called from any thread (mic, speech-to-text, keyboard, voice)."""
+        if (
+            isinstance(event, Heard)
+            and event.ended_at is not None  # spoken, not typed
+            and self.echo is not None
+            and self.echo.is_own_voice(event.text)
+        ):
+            self.show(f"   🔇 ignored my own voice: {event.text}")
+            self.publish({"type": "notice", "text": f"Ignored my own voice: “{event.text}”"})
+            return
         if isinstance(event, SpeechStarted):
             with self._input_lock:
                 self.speech_seq = next(self._speech_starts)  # counted now, not when dequeued
