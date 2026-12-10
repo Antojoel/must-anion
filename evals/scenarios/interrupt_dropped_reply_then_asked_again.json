@@ -1,0 +1,23 @@
+{
+  "name": "interrupt_dropped_reply_then_asked_again",
+  "invariant": "interrupt",
+  "description": "After a dropped reply, asking again works normally.",
+  "events": [
+    {
+      "type": "heard",
+      "speaker": "alice",
+      "text": "Red Water, what's next?",
+      "talked_over_while_thinking": true
+    },
+    {
+      "type": "heard",
+      "speaker": "alice",
+      "text": "Red Water, what's next?"
+    }
+  ],
+  "expect": {
+    "spoken_count": 1,
+    "dropped_replies": 1,
+    "llm_calls": 2
+  }
+}

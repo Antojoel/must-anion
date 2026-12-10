@@ -198,6 +198,7 @@ class Segmenter:
         min_speech_ms: float = 300,  # shorter utterances are not transcribed (coughs, "mm")
         max_utterance_s: float = 20,
         pre_roll_ms: float = 320,  # audio kept from before the start, so first words aren't cut
+        background_stt: bool = False,  # transcribe on its own thread (live app), see close()
     ) -> None:
         self.vad = vad
         self.transcriber = transcriber
@@ -210,6 +211,16 @@ class Segmenter:
         self.max_frames = round(max_utterance_s * 1000 / FRAME_MS)
         self._pre_roll: deque[np.ndarray] = deque(maxlen=max(1, round(pre_roll_ms / FRAME_MS)))
         self.stt_ms: list[float] = []  # transcription time per utterance
+        # Live: speech-to-text runs on its own thread so a new SpeechStarted (barge-in) is never
+        # delayed behind a transcription (review P1 #6). Tests use the simpler inline mode.
+        self._stt_queue: queue.Queue[np.ndarray | None] | None = None
+        self._stt_thread: threading.Thread | None = None
+        if background_stt:
+            self._stt_queue = queue.Queue()
+            self._stt_thread = threading.Thread(
+                target=self._stt_worker, name="redwater-stt", daemon=True
+            )
+            self._stt_thread.start()
         self._reset()
 
     def _reset(self) -> None:
@@ -253,11 +264,35 @@ class Segmenter:
         self._pre_roll.clear()
         if speech_frames < self.min_speech_frames:
             return
+        audio = np.concatenate(frames)
+        if self._stt_queue is not None:
+            self._stt_queue.put(audio)
+        else:
+            self._transcribe(audio)
+
+    def _transcribe(self, audio: np.ndarray) -> None:
         start = time.perf_counter()
-        text = self.transcriber.transcribe(np.concatenate(frames))
+        text = self.transcriber.transcribe(audio)
         self.stt_ms.append((time.perf_counter() - start) * 1000)
         if text:
             self.emit(Heard(self.speaker, text))
+
+    def _stt_worker(self) -> None:
+        assert self._stt_queue is not None
+        while (audio := self._stt_queue.get()) is not None:
+            try:
+                self._transcribe(audio)
+            except Exception:  # one bad utterance must not end listening
+                import logging
+
+                logging.getLogger(__name__).exception("speech-to-text failed")
+
+    def close(self, timeout: float = 30) -> None:
+        """Finish the utterance in progress and wait for pending transcriptions."""
+        self.flush()
+        if self._stt_queue is not None and self._stt_thread is not None:
+            self._stt_queue.put(None)
+            self._stt_thread.join(timeout)
 
 
 # ---------- live microphone ----------
@@ -284,7 +319,7 @@ class Microphone:
             except queue.Empty:
                 continue
             self.segmenter.push(frame)
-        self.segmenter.flush()
+        self.segmenter.close()
 
     def start(self) -> None:
         import sounddevice as sd

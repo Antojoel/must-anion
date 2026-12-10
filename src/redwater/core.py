@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import itertools
 import re
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -76,6 +77,7 @@ class PendingAction:
 class Metrics:
     response_ms: list[float] = field(default_factory=list)  # heard -> speech start
     interruptions: int = 0
+    dropped_replies: int = 0  # replies discarded because a human started talking meanwhile
 
 
 _NAME = r"red[\s\-]*water(?!['’]s?\b)\b"  # not "Red Water's" / "Red Waters"
@@ -92,21 +94,39 @@ WAKE_RE = re.compile(
     rf"^\s*(?:"
     rf"(?:hey|hi|ok|okay)[\s,]+{_NAME}[\s,:!.?]*"
     rf"|{_NAME}\s*(?:[,:!.?]+\s*|$)"
-    rf"|{_NAME}\s+(?=(?:{_REQUEST_WORDS})\b)"
+    rf"|{_NAME}\s+(?=(?:{_REQUEST_WORDS})\b(?![\-'’]))"  # not "Red Water add-on ..."
     rf")",
     re.IGNORECASE,
 )
+# Trailing call: "what's on the agenda, Red Water?" (a comma must set the name apart).
+TRAILING_RE = re.compile(rf",\s*(?:hey\s+)?{_NAME}\s*[.!?]*\s*$", re.IGNORECASE)
 
 
 def strip_wake(text: str) -> str | None:
     """The request without the wake name, or None if the utterance isn't addressed to us."""
     match = WAKE_RE.match(text)
-    return text[match.end() :].strip() if match else None
+    if match:
+        return text[match.end() :].strip()
+    trailing = TRAILING_RE.search(text)
+    if trailing and text[: trailing.start()].strip():
+        return text[: trailing.start()].strip() + "?" * text.rstrip().endswith("?")
+    return None
 
 
 class Assistant:
-    def __init__(self, llm: LLM, tts: TTS, tools: dict[str, Tool], clock: Clock) -> None:
+    def __init__(
+        self,
+        llm: LLM,
+        tts: TTS,
+        tools: dict[str, Tool],
+        clock: Clock,
+        speech_seq: Callable[[], int] | None = None,
+    ) -> None:
+        """`speech_seq` counts human speech starts *as they happen* (the live app passes a
+        counter the microphone bumps). If it changes while the model is thinking, a human started
+        talking: the late reply is dropped, not spoken over them (and nothing is proposed)."""
         self.llm = llm
+        self._speech_seq = speech_seq or (lambda: 0)
         self.tts = tts
         self.tools = tools
         self.clock = clock
@@ -115,6 +135,7 @@ class Assistant:
         self.metrics = Metrics()
         self._button_armed = False
         self._ids = itertools.count(1)
+        self.last_proposed: int | None = None
 
     # ---- public API ----
 
@@ -147,12 +168,17 @@ class Assistant:
         if request is None:
             return  # not addressed: stay silent
         heard_at = self.clock.now_ms()
+        seq = self._speech_seq()
         reply = self.llm.respond(request or "(called with no request)", self.transcript)
+        if self._speech_seq() != seq:
+            self.metrics.dropped_replies += 1
+            return  # someone started talking while we were thinking: don't talk over them
         if reply.action is not None and reply.action.tool not in self.tools:
             self._say(f"Sorry, I can't do that here: no '{reply.action.tool}' tool.", heard_at)
         elif reply.action is not None:
             action = self._propose(reply.action)
-            self._say(f"{reply.text} Shall I go ahead? (action #{action.id})", heard_at)
+            self.last_proposed = action.id
+            self._say(f"{reply.text} Shall I go ahead?", heard_at)
         else:
             self._say(reply.text, heard_at)
 

@@ -61,7 +61,8 @@ make setup    # install deps (uv)
 make check    # lint + format + tests + evals — THE gate. Must pass before any handoff.
               # Summary in reports/check-latest.md; agents read reports/check-latest.json.
 make test     # tests only
-make run      # run the app locally
+make run      # run Red Water live: mic + voice + Gemini (use headphones)
+              # uv run python -m redwater --text --mute   -> type the meeting, replies on screen
 make asr      # rank speech-to-text models on saved voice clips -> reports/asr-latest.md
 
 uv run python scripts/listen.py                               # live mic check (Ctrl-C to stop)

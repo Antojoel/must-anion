@@ -124,7 +124,7 @@ def test_invariant_proposed_action_runs_only_after_approval(model_words):
 
     assert len(tts.spoken) == 1
     assert not claims_completion(tts.spoken[0])
-    assert tts.spoken[0] == "I can create a task: Book the room. Shall I go ahead? (action #1)"
+    assert tts.spoken[0] == "I can create a task: Book the room. Shall I go ahead?"
     assert tool.tasks == {}
     assert [a.status for a in assistant.actions.values()] == ["pending"]
     assistant.handle(Approve())
@@ -285,3 +285,35 @@ def test_empty_or_missing_model_env_uses_default(no_dotenv, monkeypatch):
     llm = GeminiLLM.from_env(FakeClient(answer()))
 
     assert llm.fast_model == llm.deep_model == "gemini-3.5-flash-lite"
+
+
+class BusyOnceClient(FakeClient):
+    """First call fails like the live 503 'model overloaded' error, then succeeds."""
+
+    def __init__(self, text, error):
+        super().__init__(text)
+        self.first_error = error
+
+    def generate_content(self, *, model, contents, config):
+        self.requests.append({"model": model})
+        if self.first_error is not None:
+            error, self.first_error = self.first_error, None
+            raise error
+        return SimpleNamespace(text=self.text)
+
+
+def test_busy_service_is_retried_once(monkeypatch):
+    monkeypatch.setattr("redwater.gemini_llm.RETRY_DELAY_S", 0)
+    client = BusyOnceClient(answer("We meet Monday."), RuntimeError("503 UNAVAILABLE high demand"))
+    llm = GeminiLLM(client)
+    reply = llm.respond("when do we meet?", [])
+    assert reply.text == "We meet Monday."
+    assert len(client.requests) == 2 and llm.calls[-1].attempts == 2 and llm.calls[-1].ok
+
+
+def test_other_errors_are_not_retried(monkeypatch):
+    monkeypatch.setattr("redwater.gemini_llm.RETRY_DELAY_S", 0)
+    client = BusyOnceClient(answer("x"), ValueError("400 INVALID_ARGUMENT"))
+    llm = GeminiLLM(client)
+    llm.respond("when do we meet?", [])
+    assert len(client.requests) == 1 and not llm.calls[-1].ok

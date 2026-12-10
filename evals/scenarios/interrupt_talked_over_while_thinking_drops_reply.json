@@ -1,0 +1,19 @@
+{
+  "name": "interrupt_talked_over_while_thinking_drops_reply",
+  "invariant": "interrupt",
+  "description": "A human starts talking while the model is still thinking: the late reply is dropped, nothing is spoken or proposed.",
+  "events": [
+    {
+      "type": "heard",
+      "speaker": "alice",
+      "text": "Red Water, add a task to book the venue.",
+      "talked_over_while_thinking": true
+    }
+  ],
+  "expect": {
+    "spoken_count": 0,
+    "dropped_replies": 1,
+    "action_statuses": [],
+    "tasks": []
+  }
+}
