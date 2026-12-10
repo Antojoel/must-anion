@@ -67,6 +67,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--no-web", action="store_true", help="no web page (terminal only)")
     parser.add_argument("--port", type=int, default=8765, help="web page port (default 8765)")
     parser.add_argument("--no-browser", action="store_true", help="don't open the web page")
+    parser.add_argument(
+        "--voice",
+        choices=["kokoro", "piper"],
+        help="voice engine (default REDWATER_TTS_ENGINE or kokoro); switchable in the web page",
+    )
     args = parser.parse_args(argv)
 
     try:
@@ -79,14 +84,18 @@ def main(argv: list[str] | None = None) -> int:
     print(f"Red Water {__version__}", flush=True)
     llm, llm_name = build_llm(args.offline, args.model)
 
+    voices = None
     if args.mute:
         tts = TextOnlyTTS()
     else:
         from redwater.tts_piper import PiperTTS
+        from redwater.voices import VoiceManager
 
-        tts = PiperTTS()
+        tts = PiperTTS(synthesiser=_NoVoiceYet())
+        voices = VoiceManager(tts.set_synthesiser)
     log_path = session_log_path(ROOT)
     app = App(llm, tts, log_path=log_path)
+    app.voices = voices
     if not args.mute:
         tts.on_finished = lambda: app.submit(PlaybackFinished())
 
@@ -100,9 +109,16 @@ def main(argv: list[str] | None = None) -> int:
         segmenter = Segmenter(SileroVAD(), stt, app.submit, background_stt=True)
         mic = Microphone(segmenter)
 
-    if not args.mute:
-        print("Loading voice ...", flush=True)
-        tts.synthesiser.synthesize("Ready.")  # load the voice before the meeting starts
+    if voices is not None:
+        engine = args.voice or os.getenv("REDWATER_TTS_ENGINE") or "kokoro"
+        print(f"Loading voice ({engine}) ...", flush=True)
+        try:
+            voices.select(engine, None)
+        except Exception as err:  # e.g. Kokoro files missing offline: fall back to Piper
+            print(f"Voice {engine} unavailable ({err}); using piper", flush=True)
+            voices.select("piper", None)
+        tts.synthesiser.synthesize("Ready.")  # warm up: the first reply is not slower
+        app.latest_snapshot = app.snapshot()
 
     app.start()
     web = None
@@ -118,7 +134,8 @@ def main(argv: list[str] | None = None) -> int:
     if mic is not None:
         mic.start()
     mode = "typing only" if args.text else "listening (use headphones)"
-    print(f"Model: {llm_name} · Mic: {mode} · Voice: {'off' if args.mute else 'on'}")
+    voice_name = f"{voices.engine} {voices.voice}" if voices is not None else "off"
+    print(f"Model: {llm_name} · Mic: {mode} · Voice: {voice_name}")
     print(HELP)
     print(f"Session log: {log_path.relative_to(ROOT)}", flush=True)
     if web is not None:
@@ -153,6 +170,15 @@ def main(argv: list[str] | None = None) -> int:
             print(status_line)
         print(f"Log: {log_path.relative_to(ROOT)}", flush=True)
     return 0
+
+
+class _NoVoiceYet:
+    """Placeholder until the VoiceManager picks a voice (before anything can be said)."""
+
+    sample_rate = 16_000
+
+    def synthesize(self, sentence: str):
+        raise RuntimeError("no voice selected yet")
 
 
 if __name__ == "__main__":

@@ -158,6 +158,7 @@ class App:
         self.started = time.monotonic()
         self._statuses: dict[int, str] = {}
         self._thread: threading.Thread | None = None
+        self.voices: Any = None  # a VoiceManager when the voice can be switched (P17)
         # Rebuilt by the core thread after every event; other threads read only this copy.
         self.latest_snapshot: dict[str, Any] = self.snapshot()
 
@@ -198,7 +199,36 @@ class App:
                 "llm_ok": ok,
             },
             "speaking": self.tts.speaking,
+            "voice": self.voices.options() if self.voices is not None else None,
         }
+
+    # ---- voice switching (P17): any thread ----
+
+    PREVIEW = "Hi, I'm Red Water. I only speak when you call me."
+
+    def set_voice(self, engine: str, voice: str | None = None, preview: bool = False) -> bool:
+        """Switch voice in the background (loading can take a moment). False if invalid."""
+        if self.voices is None or not self.voices.valid(engine, voice):
+            return False
+
+        def work() -> None:
+            self.publish({"type": "notice", "text": f"Loading voice {engine} {voice or ''}…"})
+            try:
+                self.voices.select(engine, voice)
+            except Exception as err:
+                self.publish({"type": "notice", "text": f"Voice failed: {err}"})
+                return
+            self.show(f"🔊 voice: {self.voices.engine} {self.voices.voice}")
+            self.events.put(_Call(self._after_voice_change, preview))
+
+        threading.Thread(target=work, name="redwater-voice", daemon=True).start()
+        return True
+
+    def _after_voice_change(self, preview: bool) -> None:
+        self.latest_snapshot = self.snapshot()
+        self.publish({"type": "voice", **self.voices.options()})
+        if preview:  # the person pressed a button: that is a call (invariant 1)
+            self.tts.speak(self.PREVIEW)
 
     # ---- input side: any thread ----
 
@@ -236,7 +266,10 @@ class App:
 
     def _loop(self) -> None:
         while (event := self.events.get()) is not None:
-            self.step(event)
+            if isinstance(event, _Call):
+                event.run()
+            else:
+                self.step(event)
 
     def drain(self) -> None:
         """Handle everything queued, on the calling thread (tests)."""
@@ -245,7 +278,9 @@ class App:
                 event = self.events.get_nowait()
             except queue.Empty:
                 return
-            if event is not None:
+            if isinstance(event, _Call):
+                event.run()
+            elif event is not None:
                 self.step(event)
 
     def step(self, event: Event) -> None:
@@ -364,6 +399,19 @@ class App:
         self.log_path.parent.mkdir(parents=True, exist_ok=True)
         with self.log_path.open("a") as f:
             f.write(json.dumps(record) + "\n")
+
+
+class _Call:
+    """Work queued for the core thread that is not a meeting event (e.g. a voice preview)."""
+
+    def __init__(self, fn: Callable[..., None], *args: Any) -> None:
+        self.fn, self.args = fn, args
+
+    def run(self) -> None:
+        try:
+            self.fn(*self.args)
+        except Exception:  # never end the meeting on a UI action
+            pass
 
 
 def _round(value: float | None) -> int | None:

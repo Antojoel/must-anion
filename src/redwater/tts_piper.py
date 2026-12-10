@@ -140,8 +140,9 @@ class SoundDeviceSink:
 
 
 class _Utterance:
-    def __init__(self, previous: _Utterance | None) -> None:
+    def __init__(self, previous: _Utterance | None, synthesiser: Synthesiser) -> None:
         self.previous = previous
+        self.synthesiser = synthesiser  # fixed per utterance: a voice switch never cuts mid-reply
         self.audio: queue.Queue[np.ndarray | Exception | None] = queue.Queue()
         self.sink: AudioSink | None = None
         self.cancel = threading.Event()
@@ -188,11 +189,16 @@ class PiperTTS:
         with self._lock:
             if self._current is not None:
                 self._current.silence()
-            utterance = _Utterance(previous=self._last)
+            utterance = _Utterance(previous=self._last, synthesiser=self.synthesiser)
             self._current = self._last = utterance
             self.last_error = None
         threading.Thread(target=self._synthesise, args=(utterance, sentences), daemon=True).start()
         threading.Thread(target=self._play, args=(utterance,), daemon=True).start()
+
+    def set_synthesiser(self, synthesiser: Synthesiser) -> None:
+        """Switch voice/engine. Takes effect from the next `speak`; thread-safe."""
+        with self._lock:
+            self.synthesiser = synthesiser
 
     def stop(self) -> None:
         """Silence playback now. Does not wait for the device to be released."""
@@ -214,7 +220,7 @@ class PiperTTS:
             for sentence in sentences:
                 if utterance.cancel.is_set():
                     return
-                utterance.audio.put(self.synthesiser.synthesize(sentence))
+                utterance.audio.put(utterance.synthesiser.synthesize(sentence))
             utterance.audio.put(None)
         except Exception as error:  # hand over to the playback thread
             utterance.audio.put(error)
@@ -244,7 +250,7 @@ class PiperTTS:
         self._finish(utterance, failure)
 
     def _write(self, utterance: _Utterance, audio: np.ndarray) -> None:
-        rate = self.synthesiser.sample_rate
+        rate = utterance.synthesiser.sample_rate
         if utterance.sink is None:
             sink = self.sink_factory(rate)
             with self._lock:  # so that stop() cannot miss a sink that has just opened

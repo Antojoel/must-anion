@@ -44,6 +44,10 @@
   .persona { font-size: 12px; color: var(--muted); }
   .persona b { color: var(--text); font-weight: 600; }
   .spacer { flex: 1; }
+  .voice { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+  .voice select { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 7px; padding: 5px 8px; font: inherit; font-size: 12px; }
+  .voice button { background: var(--panel-2); color: var(--text); border: 1px solid var(--line); padding: 5px 9px; font-size: 12px; }
+  .voice[hidden] { display: none; }
   .conn { font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 6px; }
   .conn i { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); display: inline-block; }
   .conn.on i { background: var(--green); }
@@ -104,6 +108,12 @@
   <span class="state" id="state" role="status" aria-live="polite">Listening</span>
   <span class="persona" id="persona"></span>
   <span class="spacer"></span>
+  <span class="voice" id="voicebox" hidden>
+    <label for="engine">Voice</label>
+    <select id="engine" aria-label="Voice engine"></select>
+    <select id="voicename" aria-label="Voice"></select>
+    <button type="button" id="preview" title="Hear this voice">▶ Preview</button>
+  </span>
   <span class="conn" id="conn"><i></i><span>connecting…</span></span>
 </header>
 
@@ -226,8 +236,36 @@ function renderMetrics(m, tasks) {
   }
 }
 
+let voiceOpts = null;
+function renderVoice(v) {
+  if (!v) return;
+  voiceOpts = v;
+  $("voicebox").hidden = false;
+  const E = $("engine"), V = $("voicename");
+  E.replaceChildren(...v.engines.map(e => Object.assign(document.createElement("option"), { value: e.id, textContent: e.label })));
+  E.value = v.engine;
+  fillVoices(v.engine, v.voice);
+}
+function fillVoices(engine, current) {
+  const V = $("voicename");
+  const list = Object.entries((voiceOpts && voiceOpts.voices[engine]) || {});
+  V.replaceChildren(...list.map(([id, label]) => Object.assign(document.createElement("option"), { value: id, textContent: label })));
+  V.hidden = list.length < 2;
+  if (current) V.value = current;
+}
+function chooseVoice(preview) {
+  send({ cmd: "voice", engine: $("engine").value, voice: $("voicename").value || null, preview });
+}
+$("engine").onchange = () => { fillVoices($("engine").value); chooseVoice(true); };
+$("voicename").onchange = () => chooseVoice(true);
+$("preview").onclick = () => chooseVoice(true);
+
 function handle(msg) {
   switch (msg.type) {
+    case "voice":
+      renderVoice(msg);
+      toast(`Voice: ${$("engine").selectedOptions[0]?.textContent || msg.engine}`);
+      break;
     case "snapshot":
     case "metrics":
       if (msg.type === "snapshot") {
@@ -236,6 +274,7 @@ function handle(msg) {
         for (const a of msg.actions || []) actions.set(a.id, a);
         for (const h of msg.history || []) if (h.type !== "action" && h.type !== "state") handle(h);
         renderActions();
+        renderVoice(msg.voice);
         setState(msg.speaking ? "speaking" : "idle");
       }
       renderMetrics(msg.metrics, msg.tasks);
