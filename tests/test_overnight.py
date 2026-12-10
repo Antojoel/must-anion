@@ -62,8 +62,11 @@ class World:
         self.agent_minutes = 20
         self.builder_finishes = True
         self.cost = 1.0
+        self.blockers: list[str] = []
+        self.disallowed = None
 
-    def run_agent(self, role, task_id, prompt, *, timeout_s, budget_usd):
+    def run_agent(self, role, task_id, prompt, *, timeout_s, budget_usd, disallowed=None):
+        self.disallowed = disallowed
         self.calls.append((task_id, role, timeout_s, budget_usd))
         self.now += timedelta(minutes=self.agent_minutes)
         if role == "builder" and self.status[task_id] == "doing" and self.builder_finishes:
@@ -94,6 +97,7 @@ class World:
             start_task=start,
             verdict=lambda t: self.verdict_now.get(t),
             check=lambda t: self.check_ok,
+            blockers=lambda t: list(self.blockers),
             now=lambda: self.now,
             log=lambda line: None,
         )
@@ -196,12 +200,16 @@ def test_report_says_what_to_do_and_never_claims_a_merge(tmp_path: Path) -> None
 
 
 def test_the_runner_never_merges_or_pushes() -> None:
+    import re
+
     source = (REPO / "scripts" / "overnight.py").read_text()
-    code = "\n".join(
-        line for line in source.splitlines() if not line.lstrip().startswith(("#", '"', "`"))
-    )
-    assert '"merge"' not in code and "'merge'" not in code
-    assert "push" not in code.replace("pushes", "")
+    # No git/task.py call with a "push" or "merge" argument anywhere in the runner.
+    assert not re.search(r"""["']push["']""", source)
+    assert not re.search(r"""["']merge["']""", source)
+    # The only process it starts itself is `task.py start`.
+    assert source.count("subprocess.") == 1
+    call = source.split("subprocess.run(")[1].split("cwd=")[0]
+    assert '"start"' in call
 
 
 def test_dry_run_runs_nothing(capsys) -> None:
@@ -229,7 +237,7 @@ def limited_world(reset_in_min: float) -> tuple[World, list[float]]:
     real = w.run_agent
     state = {"first": True}
 
-    def run_agent(role, task_id, prompt, *, timeout_s, budget_usd):
+    def run_agent(role, task_id, prompt, *, timeout_s, budget_usd, disallowed=None):
         if state["first"]:
             state["first"] = False
             w.calls.append((task_id, role + "-limited", timeout_s, budget_usd))
@@ -286,3 +294,132 @@ def test_agent_trace_reports_the_usage_limit() -> None:
     assert agent.parse_events(lines)["limited_until"] == 1796908800.0
     ok = ['{"type": "rate_limit_event", "rate_limit_info": {"status": "allowed"}}\n']
     assert agent.parse_events(ok)["limited_until"] is None
+
+
+def test_ready_requires_what_merge_requires() -> None:
+    w = World({"P7": "todo"}, {"P7": ["APPROVE"]})
+    w.blockers = ["task/P7 has commits after the review of P7. Re-review them first."]
+    [out] = w.runner(items("P7")).run()
+    assert out.result == "changes" and "commits after the review" in out.reason
+
+
+def test_agents_get_the_no_merge_no_push_guard() -> None:
+    w = World({"P7": "todo"}, {"P7": ["APPROVE"]})
+    w.runner(items("P7")).run()
+    assert "git push" in w.disallowed and "task.py merge" in w.disallowed
+
+
+def test_a_fix_that_timed_out_is_not_re_reviewed() -> None:
+    w = World({"P7": "todo"}, {"P7": ["CHANGES", "APPROVE"]})
+    real = w.run_agent
+
+    def run_agent(role, task_id, prompt, **kw):
+        result = real(role, task_id, prompt, **kw)
+        if role == "builder" and "reviewer asked for changes" in prompt:
+            result = {**result, "timed_out": True}
+        return result
+
+    w.run_agent = run_agent  # type: ignore[method-assign]
+    [out] = w.runner(items("P7")).run()
+    assert [c[1] for c in w.calls] == ["builder", "reviewer", "builder"]
+    assert out.result == "changes"
+
+
+def test_a_killed_run_is_charged_its_cap_so_the_budget_holds() -> None:
+    w = World({"P7": "todo", "P8": "todo"}, {"P7": ["APPROVE"], "P8": ["APPROVE"]})
+    real = w.run_agent
+
+    def run_agent(role, task_id, prompt, *, timeout_s, budget_usd, disallowed=None):
+        real(role, task_id, prompt, timeout_s=timeout_s, budget_usd=budget_usd)
+        return {
+            "exit": 124,
+            "timed_out": True,
+            "cost_usd": budget_usd,
+            "cost_estimated": True,
+            "is_error": True,
+            "wall_s": 60,
+            "record": "r",
+            "reply": "",
+        }
+
+    w.run_agent = run_agent  # type: ignore[method-assign]
+    outs = w.runner(items("P7", "P8"), budget=5.0).run()
+    assert sum(o.cost_usd for o in outs) <= 5.0
+    assert outs[1].result in ("skipped", "not-finished") and "budget" in outs[1].reason
+    start = datetime(2026, 12, 10, 22, 0)
+    md = overnight.render_report(outs, start, start, 5.0, start)
+    assert "| ≤$" in md  # the table marks an estimated (capped) cost
+
+
+def test_stale_usage_limit_does_not_spin() -> None:
+    w, slept = limited_world(reset_in_min=-30)  # resetsAt already in the past
+    calls = {"n": 0}
+
+    def always_limited(role, task_id, prompt, **kw):
+        calls["n"] += 1
+        w.calls.append((task_id, role + "-limited", 0, 0))
+        return {
+            "exit": 1,
+            "cost_usd": 0.0,
+            "wall_s": 1,
+            "timed_out": False,
+            "record": "r",
+            "reply": "limit",
+            "is_error": True,
+            "limited_until": (w.now - timedelta(minutes=30)).timestamp(),
+        }
+
+    def sleep(seconds: float) -> None:
+        slept.append(seconds)
+        w.now += timedelta(seconds=seconds)
+
+    w.run_agent = always_limited  # type: ignore[method-assign]
+    r = w.runner(items("P7", "P8"))
+    r.sleep = sleep
+    outs = r.run()
+    assert calls["n"] == overnight.LIMIT_RETRIES + 1
+    assert all(s >= overnight.LIMIT_MIN_WAIT_S for s in slept)
+    assert "usage limit" in outs[0].reason and "usage limit" in outs[1].reason
+
+
+def test_a_finished_run_that_saw_a_limit_event_is_not_rerun() -> None:
+    w = World({"P7": "todo"}, {"P7": ["APPROVE"]})
+    real = w.run_agent
+
+    def run_agent(role, task_id, prompt, **kw):
+        result = real(role, task_id, prompt, **kw)
+        return {**result, "limited_until": w.now.timestamp(), "is_error": False}
+
+    w.run_agent = run_agent  # type: ignore[method-assign]
+    [out] = w.runner(items("P7")).run()
+    assert [c[1] for c in w.calls] == ["builder", "reviewer"] and out.result == "ready"
+
+
+def _git(root: Path, *args: str) -> str:
+    import subprocess
+
+    env = ["-c", "user.name=t", "-c", "user.email=t@example.com"]
+    return subprocess.run(
+        ["git", *env, *args], cwd=root, check=True, capture_output=True, text=True
+    ).stdout.strip()
+
+
+def test_guard_verifies_no_merge_and_no_push(tmp_path: Path) -> None:
+    root = tmp_path / "r"
+    root.mkdir()
+    _git(root, "init", "-q", "-b", "main")
+    (root / "a").write_text("a")
+    _git(root, "add", ".")
+    _git(root, "commit", "-qm", "start")
+    _git(root, "update-ref", "refs/remotes/origin/main", "HEAD")
+    before = overnight.snapshot_refs(root)
+    _git(root, "commit", "-q", "--allow-empty", "-m", "board: claim P8")
+    _git(root, "commit", "-q", "--allow-empty", "-m", "agent-run: P8 #01 builder (exit 0)")
+    assert overnight.verify_no_merge_or_push(root, before) == []
+    _git(root, "commit", "-q", "--allow-empty", "-m", "merge P8: sneaky")
+    _git(root, "update-ref", "refs/remotes/origin/main", "HEAD")
+    problems = overnight.verify_no_merge_or_push(root, before)
+    assert any("merge P8" in p for p in problems) and any("moved" in p for p in problems)
+    start = datetime(2026, 12, 10, 22, 0)
+    assert "⚠️ CHECK" in overnight.render_report([], start, start, 1, start, problems)
+    assert "verified" in overnight.render_report([], start, start, 1, start, [])

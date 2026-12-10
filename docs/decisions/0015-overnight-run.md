@@ -21,12 +21,20 @@ or merge broken work, so the run needs hard limits and must leave every decision
   night's budget, default $15). No agent starts after the deadline (`--until`, default 07:00).
   `make check` steps time out too (E11), so nothing can hang the night.
 - **Never merges, never pushes.** The runner only claims, builds, reviews and checks. A test
-  scans the script for merge/push. The lead merges in the morning with `task.py merge`, which
+  scans the script for merge/push. Agents get `--disallowedTools` for push/merge/reset (best
+  effort; E9 is the real path guard), and at the end the runner **verifies** that main gained only
+  bookkeeping commits and no remote ref moved; the report says "verified" or shows a ⚠️.
+- A run killed by its time limit has no cost report: it is charged its whole cap (`≤$X` in the
+  report), so the night's budget holds. `--max-budget-usd` is checked between turns, so one run
+  can go slightly over its cap.
+- "Ready" uses the same review rules as `task.py merge` (shared `review_blockers`) plus a green
+  `make check`; a fix that timed out or failed is not re-reviewed. The lead merges in the morning with `task.py merge`, which
   still requires APPROVE and a green `make check`.
 - **A failing task never stops the queue**; it is reported with the reason.
 - **Plan usage limit** (found on the day: a reviewer stopped with "hit your 5-hour limit"): the
-  agent trace's `rate_limit_event` says when it resets. The runner waits until then and retries
-  the same agent, if that is before the deadline; otherwise it ends the night and says why.
+  agent trace's `rate_limit_event` says when it resets. The runner waits until then (at least
+  5 min) and retries the same agent, at most 3 times, if that is before the deadline; otherwise
+  it ends the night and says why.
 - **Morning report:** `reports/overnight-latest.md`, with a copy committed to `docs/overnight/` as
   evidence: per task the result (ready / changes / check-failed / not-finished / error /
   skipped), verdict, check, agent runs, time and cost, then "what to do this morning".

@@ -20,6 +20,7 @@ import json
 import os
 import re
 import shlex
+import signal
 import subprocess
 import sys
 import threading
@@ -222,6 +223,7 @@ def run_agent(
     model: str | None = None,
     timeout_s: float | None = None,
     budget_usd: float | None = None,
+    disallowed: str | None = None,
 ) -> dict[str, Any]:
     """Run one agent, record it, and return exit, cost, time, reply (used by overnight.py).
 
@@ -245,6 +247,8 @@ def run_agent(
         cmd += ["--model", model]
     if budget_usd:
         cmd += ["--max-budget-usd", f"{budget_usd:g}"]
+    if disallowed:
+        cmd += ["--disallowedTools", disallowed]
     cmd += ["--", prompt]
 
     started = datetime.now().astimezone()
@@ -254,7 +258,12 @@ def run_agent(
     timed_out = threading.Event()
     with (
         subprocess.Popen(
-            cmd, cwd=cwd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, text=True
+            cmd,
+            cwd=cwd,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            text=True,
+            start_new_session=True,  # a timeout kills what the agent started too (review E6 #6)
         ) as proc,
         stem.with_suffix(".jsonl").open("w", encoding="utf-8") as trace,
     ):
@@ -264,7 +273,10 @@ def run_agent(
 
             def kill() -> None:
                 timed_out.set()
-                proc.kill()
+                try:
+                    os.killpg(proc.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
 
             watchdog = threading.Timer(timeout_s, kill)
             watchdog.daemon = True
@@ -302,10 +314,16 @@ def run_agent(
         f"agent-run: {task_id} #{number:02d} {role} (exit {exit_code})",
     )
     result = parsed["result"] or {}
+    # No result event (killed, crashed): the real cost is unknown, so count the whole cap it was
+    # allowed, never $0, or the night's budget could be overspent (review E6 #1).
+    estimated = parsed["result"] is None
+    cost = float(budget_usd or 0.0) if estimated else float(result.get("total_cost_usd") or 0.0)
     return {
         "exit": exit_code,
         "timed_out": timed_out.is_set(),
-        "cost_usd": float(result.get("total_cost_usd") or 0.0),
+        "cost_usd": cost,
+        "cost_estimated": estimated,
+        "is_error": estimated or bool(result.get("is_error")) or exit_code != 0,
         "wall_s": round(meta["wall_ms"] / 1000, 1),
         "reply": result.get("result") or "(no final reply)",
         "limited_until": parsed["limited_until"],  # epoch s if the usage limit stopped the run

@@ -7,10 +7,9 @@ The lead edits this file on `main` before starting a night; finished tasks are s
 
 ## P8 — Measurements report
 Build P8. `make metrics` (scripts/metrics.py) reads reports/sessions/*.jsonl and the latest eval
-run and writes reports/metrics-latest.md: reply latency p50/p95 per persona and model,
-interruption stop time p50/max, wake accuracy (from the wake evals: calls answered, chatter
-ignored), approval flow counts (proposed/approved/rejected/undone), eval pass rate, dropped late
-replies. Pure functions with tests on small fixture logs; no live devices.
+run and writes reports/metrics-latest.md with exactly the measurements in P8's row: reply latency,
+interruption stop time, wake accuracy (from the wake evals), eval pass rate. Pure functions with
+tests on small fixture logs; no live devices.
 
 ## P13 — Voice/wake polish
 Build P13 exactly as its row in docs/tasks.md says (review P12 follow-ups). Add a test for each
@@ -46,7 +45,8 @@ code to get names right. Keep each diagram readable on one screen.
 ## E8 — README handoff (draft)
 minutes: 25
 Build E8 as a draft for the lead: rewrite README.md so a new person goes from clone to a running
-Red Water in at most 3 commands (`make setup`, the model pulls, `make run`), then a short "what
+Red Water in at most 3 commands: `make setup`, `ollama pull qwen3.5:4b`, `make run` (Ollama is
+the one external install; say so), then a short "what
 it does" with the three invariants, "how we work" (agent roles, task flow, make check, overnight
 run, where the evidence is), and links to docs/decisions, docs/diagram.md if present. Every
-command you write must exist in the Makefile or scripts/. Keep it under 150 lines.
+command you write must exist in the Makefile or scripts/, except `ollama pull`. Keep it under 150 lines.

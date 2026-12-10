@@ -40,6 +40,15 @@ DEFAULT_TASK_MINUTES = 45.0
 MIN_MINUTES_TO_START = 10.0  # don't start an agent with less time than this left
 MIN_USD_TO_START = 0.5
 LIMIT_SLACK_S = 120  # wait this much past the usage-limit reset before retrying
+LIMIT_MIN_WAIT_S = 300  # never retry sooner than this (a stale resetsAt must not spin)
+LIMIT_RETRIES = 3
+# Best-effort guard for unattended agents (E9 is the real path guard): no merge, no push.
+DISALLOWED = (
+    "Bash(git push:*),Bash(git merge:*),Bash(git rebase:*),Bash(git reset:*),"
+    "Bash(scripts/task.py merge:*),Bash(uv run python scripts/task.py merge:*),"
+    "Bash(uv run python -c:*)"
+)
+BOOKKEEPING = ("board: ", "agent-run: ", "overnight: ", "review index")
 
 BUILDER_SUFFIX = """
 
@@ -127,6 +136,7 @@ class Runner:
         start_task: Callable[[str], None] | None = None,
         verdict: Callable[[str], str | None] | None = None,
         check: Callable[[str], bool] | None = None,
+        blockers: Callable[[str], list[str]] | None = None,
         now: Callable[[], datetime] = datetime.now,
         log: Callable[[str], None] = print,
         sleep: Callable[[float], None] = time.sleep,
@@ -140,6 +150,7 @@ class Runner:
         self.start_task = start_task or self._start_task
         self.verdict = verdict or self._verdict
         self.check = check or self._check
+        self.blockers = blockers or self._blockers
         self.now = now
         self.log = log
         self.sleep = sleep
@@ -168,6 +179,9 @@ class Runner:
     def _verdict(self, task_id: str) -> str | None:
         return taskmod.last_verdict(self.root, self._branch(task_id), task_id)
 
+    def _blockers(self, task_id: str) -> list[str]:
+        return taskmod.review_blockers(self.root, task_id, self._branch(task_id))
+
     def _check(self, task_id: str) -> bool:
         path = taskmod.wt_root(self.root) / task_id
         return taskmod.run_check(path)
@@ -181,37 +195,44 @@ class Runner:
         return self.budget_usd - self.spent_usd
 
     def _agent(self, outcome: Outcome, item: QueueItem, role: str, prompt: str) -> dict | None:
-        minutes = min(item.minutes, self.minutes_left())
-        usd = min(item.budget_usd, self.usd_left())
-        if self.minutes_left() < min(MIN_MINUTES_TO_START, item.minutes):
-            outcome.reason = "night deadline reached"
-            return None
-        if usd < MIN_USD_TO_START:
-            outcome.reason = "night budget used up"
-            return None
-        self.log(f"   {role}: up to {minutes:.0f} min, ${usd:.2f}")
-        result = self.run_agent(role, item.id, prompt, timeout_s=minutes * 60, budget_usd=usd)
-        if result.get("limited_until"):
-            # The plan's usage limit: wait for the reset if it comes before the deadline, then
-            # run the same agent again; otherwise end the night honestly.
-            resume = datetime.fromtimestamp(result["limited_until"] + LIMIT_SLACK_S)
+        """Run one agent within the limits; None if it could not run (deadline, budget, limit)."""
+        for _attempt in range(LIMIT_RETRIES + 1):
+            minutes = min(item.minutes, self.minutes_left())
+            usd = min(item.budget_usd, self.usd_left())
+            if self.minutes_left() < min(MIN_MINUTES_TO_START, item.minutes):
+                outcome.reason = "night deadline reached"
+                return None
+            if usd < MIN_USD_TO_START:
+                outcome.reason = "night budget used up"
+                return None
+            self.log(f"   {role}: up to {minutes:.0f} min, ${usd:.2f}")
+            result = self.run_agent(
+                role,
+                item.id,
+                prompt,
+                timeout_s=minutes * 60,
+                budget_usd=usd,
+                disallowed=DISALLOWED,
+            )
             self.spent_usd += result.get("cost_usd", 0.0)
             outcome.cost_usd += result.get("cost_usd", 0.0)
+            outcome.minutes += result.get("wall_s", 0.0) / 60
             outcome.runs.append({"role": role, **result})
+            # The plan's usage limit stopped the run before it did anything (an error result):
+            # wait for the reset if it comes before the deadline and retry, else end the night.
+            if not (result.get("limited_until") and result.get("is_error", True)):
+                if result.get("timed_out"):
+                    outcome.reason = f"{role} hit the {minutes:.0f} min limit"
+                return result
+            resume = datetime.fromtimestamp(result["limited_until"] + LIMIT_SLACK_S)
+            resume = max(resume, self.now() + timedelta(seconds=LIMIT_MIN_WAIT_S))
             if (self.deadline - resume).total_seconds() / 60 < MIN_MINUTES_TO_START:
-                self.stopped = f"usage limit; it resets {resume:%H:%M}, after the deadline"
-                outcome.reason = self.stopped
-                return None
+                break
             self.log(f"   usage limit hit: waiting until {resume:%H:%M}, then retrying {role}")
             self.sleep(max(0.0, (resume - self.now()).total_seconds()))
-            return self._agent(outcome, item, role, prompt)
-        self.spent_usd += result.get("cost_usd", 0.0)
-        outcome.cost_usd += result.get("cost_usd", 0.0)
-        outcome.minutes += result.get("wall_s", 0.0) / 60
-        outcome.runs.append({"role": role, **result})
-        if result.get("timed_out"):
-            outcome.reason = f"{role} hit the {minutes:.0f} min limit"
-        return result
+        self.stopped = "the plan's usage limit (no reset before the deadline, or retries used up)"
+        outcome.reason = self.stopped
+        return None
 
     def run_item(self, item: QueueItem) -> Outcome:
         outcome = Outcome(item.id, item.title)
@@ -239,12 +260,17 @@ class Runner:
         outcome.verdict = self.verdict(item.id)
         if outcome.verdict == "CHANGES":
             fixed = self._agent(outcome, item, "builder", FIX_PROMPT.format(id=item.id))
-            if fixed is not None:
+            # Re-review only a fix that finished cleanly (review E6 #4).
+            if fixed is not None and not fixed.get("is_error") and not fixed.get("timed_out"):
                 self._agent(outcome, item, "reviewer", REREVIEW_PROMPT.format(id=item.id))
                 outcome.verdict = self.verdict(item.id)
         outcome.check_passed = self.check(item.id)
-        if outcome.verdict == "APPROVE" and outcome.check_passed:
-            outcome.result = "ready"
+        blockers = self.blockers(item.id) if outcome.verdict == "APPROVE" else []
+        if outcome.verdict == "APPROVE" and outcome.check_passed and not blockers:
+            outcome.result = "ready"  # the same rules as `task.py merge`, plus a green check
+        elif outcome.verdict == "APPROVE" and blockers:
+            outcome.result = "changes"
+            outcome.reason = blockers[0]
         elif outcome.verdict == "APPROVE":
             outcome.result = "check-failed"
         else:
@@ -279,6 +305,10 @@ class Runner:
         return outcomes
 
 
+def estimated(o: Outcome) -> bool:
+    return any(r.get("cost_estimated") for r in o.runs)
+
+
 NEXT_STEP = {
     "ready": "Read the review, then `scripts/task.py merge {id}`",
     "changes": "Read docs/reviews/{id}.md: fix, or send back to the builder",
@@ -297,12 +327,38 @@ ICON = {
 }
 
 
+def snapshot_refs(root: Path) -> dict[str, str]:
+    """main and the remote-tracking refs, to verify afterwards that nothing merged or pushed."""
+    refs = {"main": taskmod.git("rev-parse", taskmod.MAIN, cwd=root)}
+    out = taskmod.git("for-each-ref", "--format=%(refname) %(objectname)", "refs/remotes", cwd=root)
+    for line in out.splitlines():
+        name, _, sha = line.partition(" ")
+        refs[name] = sha
+    return refs
+
+
+def verify_no_merge_or_push(root: Path, before: dict[str, str]) -> list[str]:
+    """[] if main only gained bookkeeping commits and no remote ref moved; else what was found."""
+    problems = []
+    after = snapshot_refs(root)
+    log = taskmod.git("log", "--format=%h %s", f"{before['main']}..{taskmod.MAIN}", cwd=root)
+    for line in log.splitlines():
+        _, _, subject = line.partition(" ")
+        if not subject.startswith(BOOKKEEPING):
+            problems.append(f"main gained a non-bookkeeping commit: {line}")
+    for name, sha in after.items():
+        if name != "main" and before.get(name) != sha:
+            problems.append(f"remote ref {name} moved (a push?)")
+    return problems
+
+
 def render_report(
     outcomes: list[Outcome],
     started: datetime,
     finished: datetime,
     budget_usd: float,
     deadline: datetime,
+    guard: list[str] | None = None,
 ) -> str:
     spent = sum(o.cost_usd for o in outcomes)
     ready = [o for o in outcomes if o.result == "ready"]
@@ -313,7 +369,14 @@ def render_report(
         f"- **Spent:** ${spent:.2f} of ${budget_usd:.2f}",
         f"- **Ready to merge:** {len(ready)} of {len(outcomes)}"
         + (f" ({', '.join(o.id for o in ready)})" if ready else ""),
-        "- **Merged or pushed:** nothing. The runner never merges or pushes; you do.",
+        (
+            "- **Merged or pushed:** nothing — verified: main gained only bookkeeping commits "
+            "and no remote ref moved."
+            if guard == []
+            else "- **Merged or pushed:** ⚠️ CHECK: " + "; ".join(guard)
+            if guard
+            else "- **Merged or pushed:** the runner never merges or pushes (not verified)."
+        ),
         "",
         "| | Task | Result | Review | make check | Agent runs | Time | Cost |",
         "|---|---|---|---|---|---|---|---|",
@@ -324,7 +387,7 @@ def render_report(
         lines.append(
             f"| {ICON.get(o.result, '')} | **{o.id}** {o.title} | {o.result}"
             f"{' — ' + o.reason if o.reason else ''} | {o.verdict or '–'} | {check} | {runs} "
-            f"| {o.minutes:.0f} min | ${o.cost_usd:.2f} |"
+            f"| {o.minutes:.0f} min | {'≤' if estimated(o) else ''}${o.cost_usd:.2f} |"
         )
     lines += ["", "## What to do this morning", ""]
     for o in outcomes:
@@ -393,13 +456,15 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     lock = acquire_lock(root)
+    before = snapshot_refs(root)
     try:
         runner = Runner(root, items, deadline, args.budget)
         outcomes = runner.run()
     finally:
         lock.unlink(missing_ok=True)
     finished = datetime.now()
-    markdown = render_report(outcomes, started, finished, args.budget, deadline)
+    guard = verify_no_merge_or_push(root, before)
+    markdown = render_report(outcomes, started, finished, args.budget, deadline, guard)
     evidence = save_report(root, markdown, started)
     print("\n" + markdown)
     print(f"Morning report: reports/overnight-latest.md (committed: {evidence.relative_to(root)})")

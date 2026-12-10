@@ -31,4 +31,4 @@ llm:
 	uv run python scripts/llm_bench.py $(ARGS)
 
 overnight:  ## unattended run of docs/overnight-queue.md until 07:00; never merges or pushes
-	caffeinate -i uv run python scripts/overnight.py $(ARGS)
+	$(shell command -v caffeinate >/dev/null && echo caffeinate -i) uv run python scripts/overnight.py $(ARGS)
