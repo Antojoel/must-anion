@@ -1,0 +1,26 @@
+{
+  "name": "approval_task_about_summary_is_proposed_not_summarised",
+  "invariant": "approval",
+  "description": "A request to add a task that mentions a summary is a task proposal, not the meeting summary (review P7 #1).",
+  "events": [
+    {
+      "type": "heard",
+      "speaker": "alice",
+      "text": "We agreed to ship on Friday."
+    },
+    {
+      "type": "heard",
+      "speaker": "bob",
+      "text": "Red Water, add a task to send the meeting summary."
+    }
+  ],
+  "expect": {
+    "action_statuses": [
+      "pending"
+    ],
+    "tasks": [],
+    "spoken_contains": [
+      "shall i go ahead"
+    ]
+  }
+}

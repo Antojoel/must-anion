@@ -127,12 +127,19 @@ def test_summary_words_only_count_when_called() -> None:
         "give us a recap",
         "can you wrap up",
         "take the meeting minutes",
+        "can you give us a quick recap",
+        "what's the summary so far",
+        "okay, wrap up",
         "summary please",
         "summarize that",
     ):
         assert SUMMARY_RE.search(phrase), phrase
     for phrase in (
         "what did we decide about hiring?",
+        "add a task for Bob to send the meeting summary",
+        "add a task to wrap up the docs",
+        "create a task to recap with the client",
+        "explain why we picked Friday for summary",
         "remind us in 10 minutes",
         "what's next on the list",
     ):
@@ -176,3 +183,27 @@ def test_end_of_session_file_exists_even_without_asking(tmp_path) -> None:
 def test_commands() -> None:
     assert isinstance(parse_command("/m"), SummaryRequested)
     assert isinstance(command_to_event({"cmd": "summary"}), SummaryRequested)
+
+
+def test_a_task_about_a_summary_is_a_task_not_a_summary() -> None:
+    a, llm, tts, _ = make()
+    a.handle(Heard("bob", "Red Water, add a task for Bob to send the meeting summary."))
+    assert [x.status for x in a.actions.values()] == ["pending"]
+    assert a.summaries == [] and "Shall I go ahead?" in tts.spoken[-1]
+
+
+def test_button_then_spoken_summarise_gives_the_summary() -> None:
+    from redwater.core import ButtonPressed
+
+    a, llm, tts, _ = make()
+    a.handle(Heard("alice", "We agreed on Friday."))
+    a.handle(ButtonPressed())
+    a.handle(Heard("alice", "summarise please"))
+    assert a.summaries and a.summaries[-1].lines_heard == 1  # the request itself not counted
+    assert tts.spoken[-1].startswith("We decided to ship on Friday.")
+
+
+def test_summary_prompt_keeps_the_people_in_the_third_person() -> None:
+    from redwater.core import SUMMARY_REQUEST
+
+    assert "never 'I' or 'Red Water'" in SUMMARY_REQUEST and "no action" in SUMMARY_REQUEST

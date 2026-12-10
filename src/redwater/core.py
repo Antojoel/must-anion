@@ -141,15 +141,24 @@ _STARTS_WITH_REQUEST = re.compile(
 )
 
 
-# "Red Water, summarise the meeting" / "give us a recap" / "wrap up" -> the meeting summary (P7).
+# "Red Water, summarise the meeting" / "give us a recap" / "can you wrap up" -> the meeting
+# summary (P7). Only when the request IS a summary request (starts with one, after a polite
+# lead-in): "add a task to send the meeting summary" stays a task (review P7 #1), and "explain why
+# we picked Friday for summary" (a mishearing in the live test) stays a question.
 SUMMARY_RE = re.compile(
-    # Not "minutes" ("remind us in 10 minutes") nor "what did we decide about X" (a question).
-    r"\b(?:summar(?:y|i[sz]e|i[sz]ing)|recap|wrap(?:\s|-)?up|meeting\s+minutes)\b",
+    r"^\W*(?:(?:please|ok|okay|so|now|and)[\s,]+)*"
+    r"(?:(?:can|could|would|will)\s+you\s+)?(?:please\s+)?"
+    r"(?:(?:give|get|send)\s+(?:us|me)\s+|take\s+|do\s+|what(?:'s|’s|\s+is)\s+)?"
+    r"(?:(?:a|the|quick|short|brief|meeting|our)\s+)*"
+    r"(?:summar(?:y|i[sz]e)|recap|wrap(?:\s|-)?up|minutes)\b",
     re.IGNORECASE,
 )
 SUMMARY_REQUEST = (
     "Summarise this meeting so far for the people in it, in at most 2 short spoken sentences: "
-    "the decisions made and the open questions, with who owns what if someone was named. Use "
+    "the decisions made and the open questions, with who owns what if someone was named. The "
+    "transcript lines are what the people in the meeting said; you said none of them. An 'I' in a "
+    "line is that speaker, not you: write 'someone' or their name ('someone will write the "
+    "notes'), never 'I' or 'Red Water'. Use "
     "only what was said in the transcript; if nothing was decided, say so. Do not propose any "
     "action: reply in your usual JSON format, with the summary as the text and no action."
 )
