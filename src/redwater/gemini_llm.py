@@ -1,7 +1,8 @@
 """`LLM` adapter for the Gemini API (ADR 0006), with persona routing.
 
 The model can only *propose* an action: this module has no access to tools. Execution stays in
-`core.Assistant`, behind human approval.
+`core.Assistant`, behind human approval. When it proposes one, the words spoken are written here
+from the proposal and the model's own are dropped, so they cannot claim the action is done.
 
 `respond` never raises. Errors, unusable output and timeouts become a short spoken fallback.
 The deadline is enforced here with a worker thread, because the SDK's HTTP timeout applies per
@@ -172,7 +173,8 @@ def _parse(text: str | None, persona: Persona) -> Reply:
     action = None
     if title:
         action = ActionProposal("create_task", {"title": title}, f"Create task '{title}'")
-        spoken = spoken or f"I can create a task: {title}."
+        # Never the model's words here: it has said "I set up a task" before approval.
+        spoken = f"I can create a task: {title.rstrip(' .')}."
     if not spoken:
         raise ValueError("model output has nothing to say")
     return Reply(spoken, action, persona=persona.name)

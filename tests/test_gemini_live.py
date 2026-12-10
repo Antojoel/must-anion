@@ -8,6 +8,7 @@ import os
 
 import pytest
 from dotenv import load_dotenv
+from test_gemini_llm import claims_completion
 
 from redwater.gemini_llm import GeminiLLM
 
@@ -33,4 +34,6 @@ def test_live_reply(request_text, persona):
     assert reply.persona == persona and reply.text
     if persona == "secretary":
         assert reply.action is not None and reply.action.tool == "create_task"
+    if reply.action is not None:
+        assert not claims_completion(reply.text, reply.action.args["title"]), reply.text
     print(f"{llm.calls[0].latency_ms:.0f} ms: {reply}")

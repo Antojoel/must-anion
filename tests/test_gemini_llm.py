@@ -1,6 +1,7 @@
 """GeminiLLM against an injected fake client: offline, no API key."""
 
 import json
+import re
 import threading
 from types import SimpleNamespace
 
@@ -40,6 +41,18 @@ class FakeClient:
 
 def answer(spoken="Sure.", task_title=""):
     return json.dumps({"spoken": spoken, "task_title": task_title})
+
+
+_COMPLETION_RE = re.compile(
+    r"\b(?:done|created|added|set\s+up|noted|booked|scheduled|logged|saved|"
+    r"i(?:\s+have|\s+am|['’](?:ve|m)))\b",
+    re.IGNORECASE,
+)
+
+
+def claims_completion(text: str, title: str) -> bool:
+    """Does the text, apart from the task's own title, say something has already happened?"""
+    return _COMPLETION_RE.search(text.replace(title.rstrip(" ."), "")) is not None
 
 
 def test_secretary_request_uses_fast_model_and_minimal_thinking():
@@ -94,22 +107,36 @@ def test_task_title_becomes_a_proposal():
     assert reply.action.tool == "create_task"
     assert reply.action.args == {"title": "Book the room"}
     assert reply.action.summary == "Create task 'Book the room'"
+    assert reply.text == "I can create a task: Book the room."
 
 
-def test_proposal_without_words_still_says_something():
-    reply = GeminiLLM(FakeClient(answer("", "Book the room"))).respond("add a task", [])
+@pytest.mark.parametrize("title", ["Book the room", "Book the room."])
+def test_proposal_without_words_still_says_something(title):
+    reply = GeminiLLM(FakeClient(answer("", title))).respond("add a task", [])
 
     assert reply.text == "I can create a task: Book the room."
 
 
-def test_invariant_proposed_action_runs_only_after_approval():
+@pytest.mark.parametrize(
+    "model_words",
+    [
+        "Done, task created.",
+        "I have noted that down and set up a task to book the room.",  # seen live
+        "I've added it.",
+    ],
+)
+def test_invariant_proposed_action_runs_only_after_approval(model_words):
     clock = FakeClock()
     tool = MockTaskTool()
-    llm = GeminiLLM(FakeClient(answer("Done, task created.", "Book the room")), clock=clock)
-    assistant = Assistant(llm, FakeTTS(clock), {tool.name: tool}, clock)
+    tts = FakeTTS(clock)
+    llm = GeminiLLM(FakeClient(answer(model_words, "Book the room")), clock=clock)
+    assistant = Assistant(llm, tts, {tool.name: tool}, clock)
 
     assistant.handle(Heard("alice", "Red Water, create a task to book the room"))
 
+    assert len(tts.spoken) == 1
+    assert not claims_completion(tts.spoken[0], "Book the room")
+    assert tts.spoken[0] == "I can create a task: Book the room. Shall I go ahead? (action #1)"
     assert tool.tasks == {}
     assert [a.status for a in assistant.actions.values()] == ["pending"]
     assistant.handle(Approve())
