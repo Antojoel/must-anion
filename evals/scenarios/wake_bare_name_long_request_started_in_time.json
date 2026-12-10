@@ -1,0 +1,28 @@
+{
+  "name": "wake_bare_name_long_request_started_in_time",
+  "invariant": "wake",
+  "description": "The request starts soon after the name but takes long to finish: still answered.",
+  "events": [
+    {
+      "at_ms": 0,
+      "type": "heard",
+      "speaker": "alice",
+      "text": "Red Water."
+    },
+    {
+      "at_ms": 3000,
+      "type": "speech_started",
+      "speaker": "alice"
+    },
+    {
+      "at_ms": 18000,
+      "type": "heard",
+      "speaker": "alice",
+      "text": "what you can do"
+    }
+  ],
+  "expect": {
+    "llm_calls": 1,
+    "spoken_count": 1
+  }
+}

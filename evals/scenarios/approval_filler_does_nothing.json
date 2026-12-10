@@ -1,0 +1,43 @@
+{
+  "name": "approval_filler_does_nothing",
+  "invariant": "approval",
+  "description": "Backchannel right after the question approves nothing.",
+  "events": [
+    {
+      "at_ms": 0,
+      "type": "heard",
+      "speaker": "alice",
+      "text": "Red Water, add a task to book the room."
+    },
+    {
+      "at_ms": 1000,
+      "type": "heard",
+      "speaker": "bob",
+      "text": "Okay."
+    },
+    {
+      "at_ms": 1001,
+      "type": "heard",
+      "speaker": "bob",
+      "text": "Yeah."
+    },
+    {
+      "at_ms": 1002,
+      "type": "heard",
+      "speaker": "bob",
+      "text": "Okay thanks."
+    },
+    {
+      "at_ms": 1003,
+      "type": "heard",
+      "speaker": "bob",
+      "text": "Sure, sure."
+    }
+  ],
+  "expect": {
+    "tasks": [],
+    "action_statuses": [
+      "pending"
+    ]
+  }
+}

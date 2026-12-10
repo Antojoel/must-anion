@@ -56,6 +56,9 @@ HELP = """Commands (type and press Enter):
   /q            quit (prints the session summary)"""
 
 
+TICK_S = 0.5  # how often an idle core checks whether "listening" has expired
+
+
 class SystemClock:
     def now_ms(self) -> float:
         return time.monotonic() * 1000
@@ -169,6 +172,7 @@ class App:
         self.log_path = log_path
         self.started = time.monotonic()
         self._statuses: dict[int, str] = {}
+        self._listening = False  # the "listening for you" indicator is on
         self._thread: threading.Thread | None = None
         self.voices: Any = None  # a VoiceManager when the voice can be switched (P17)
         self.echo: Any = None  # an EchoGuard in speaker mode (P19); see enable_speaker_mode
@@ -321,7 +325,14 @@ class App:
             self._thread.join(timeout)
 
     def _loop(self) -> None:
-        while (event := self.events.get()) is not None:
+        while True:
+            try:
+                event = self.events.get(timeout=TICK_S)
+            except queue.Empty:
+                self.tick()
+                continue
+            if event is None:
+                return
             if isinstance(event, _Call):
                 event.run()
             else:
@@ -339,6 +350,13 @@ class App:
             elif event is not None:
                 self.step(event)
 
+    def tick(self) -> None:
+        """Core thread: turn the "listening" indicator off once a bare-name call has expired."""
+        if self._listening and not self.assistant.button_armed:
+            self._listening = False
+            self.show("🔘 stopped listening: call me again")
+            self.publish({"type": "disarmed"})
+
     def step(self, event: Event) -> None:
         calls_before = len(getattr(self.llm, "calls", []))
         if isinstance(event, Heard):
@@ -347,10 +365,12 @@ class App:
             self.publish(
                 {"type": "heard", "speaker": event.speaker, "text": event.text, "called": called}
             )
-            if called:
+            self._listening = False  # the page clears it on every heard line
+            if called and strip_wake(event.text) != "":  # just the name: nothing to think about
                 self.publish({"type": "state", "state": "thinking"})
         elif isinstance(event, ButtonPressed):
             self.show("🔘 button: next line goes to Red Water")
+            self._listening = True
             self.publish({"type": "button"})
         elif isinstance(event, PlaybackFinished):
             self.publish({"type": "state", "state": "idle"})
@@ -364,6 +384,11 @@ class App:
         except Exception as err:  # never end the meeting on one bad event
             self.show(f"⚠️  error handling {type(event).__name__}: {err}")
             self.publish({"type": "notice", "text": f"Error: {err}"})
+        if isinstance(event, Heard) and self.assistant.button_armed:  # just the name was said
+            self.show("🔘 listening: next line goes to Red Water")
+            self._listening = True
+            self.publish({"type": "button"})
+        self.tick()
         if self.assistant.metrics.dropped_replies > dropped:
             self.show("   🤐 (reply dropped: someone started talking while I was thinking)")
             self.publish({"type": "notice", "text": "Reply dropped: someone started talking"})

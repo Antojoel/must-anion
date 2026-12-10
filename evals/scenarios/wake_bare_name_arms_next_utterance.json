@@ -1,0 +1,32 @@
+{
+  "name": "wake_bare_name_arms_next_utterance",
+  "invariant": "wake",
+  "description": "A pause after the name: stay silent, then answer the next utterance only.",
+  "events": [
+    {
+      "type": "heard",
+      "speaker": "alice",
+      "text": "Red water"
+    },
+    {
+      "type": "heard",
+      "speaker": "alice",
+      "text": "what you can do"
+    },
+    {
+      "type": "playback_finished"
+    },
+    {
+      "type": "heard",
+      "speaker": "alice",
+      "text": "Okay, moving on."
+    }
+  ],
+  "expect": {
+    "spoken_count": 1,
+    "llm_calls": 1,
+    "spoken_contains": [
+      "what you can do"
+    ]
+  }
+}

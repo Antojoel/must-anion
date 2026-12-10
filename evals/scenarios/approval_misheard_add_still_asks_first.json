@@ -1,0 +1,21 @@
+{
+  "name": "approval_misheard_add_still_asks_first",
+  "invariant": "approval",
+  "description": "STT 'had a task to' is a request, and still needs approval.",
+  "events": [
+    {
+      "type": "heard",
+      "speaker": "alice",
+      "text": "Redwater had a task to book the room."
+    }
+  ],
+  "expect": {
+    "tasks": [],
+    "action_statuses": [
+      "pending"
+    ],
+    "spoken_contains": [
+      "Shall I go ahead?"
+    ]
+  }
+}

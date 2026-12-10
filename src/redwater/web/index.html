@@ -330,7 +330,10 @@ function handle(msg) {
       renderSummary(msg.markdown);
       break;
     case "button":
-      armed = true; $("ask").classList.add("armed"); $("ask").textContent = "Listening for you…";
+      setArmed(true);
+      break;
+    case "disarmed":
+      setArmed(false);
       break;
     case "action":
       actions.set(msg.id, msg); renderActions();
@@ -348,7 +351,13 @@ function handle(msg) {
       addLine("note", "", msg.text, msg.t); toast(msg.text);
       break;
   }
-  if (msg.type === "heard" && armed) { armed = false; $("ask").classList.remove("armed"); $("ask").textContent = "Ask Red Water"; }
+  if (msg.type === "heard" && armed) setArmed(false);
+}
+
+function setArmed(on) {
+  armed = on;
+  $("ask").classList.toggle("armed", on);
+  $("ask").textContent = on ? "Listening for you…" : "Ask Red Water";
 }
 
 async function send(body) {
