@@ -2,7 +2,10 @@
 
 _Update at the end of every work session (human or agent). Newest state on top._
 
-## Current state — 2026-12-10, after E2
+## Current state — 2026-12-10, after E2 (merged)
+
+- E2 reviewed by the reviewer agent: CHANGES (6 findings) → fixed → APPROVE. See `docs/reviews/E2.md`.
+- Headless agent runs: `claude -p --agent <role> --allowedTools "..." -- "<prompt>"`; use `Edit(path)` rules to limit file writes.
 
 - Agent team defined in `.claude/agents/`: planner (Opus), builder (Sonnet), tester (Sonnet),
   reviewer (Opus). Roles table in `CLAUDE.md`; reasons in ADR 0003. Reviews go to `docs/reviews/`.
@@ -18,7 +21,6 @@ _Update at the end of every work session (human or agent). Newest state on top._
 
 ## Next up
 
-1. Review + merge E2 (first real use of the reviewer agent).
 2. E3/E4 — worktree script and full `make check` gate.
 3. P1 — audio spike to confirm the product stack on laptop (and Pi if reachable).
 
