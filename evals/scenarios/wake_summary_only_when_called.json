@@ -1,0 +1,29 @@
+{
+  "name": "wake_summary_only_when_called",
+  "invariant": "wake",
+  "description": "Talking about a summary is not a call; the Summary button and 'Red Water, recap' are.",
+  "events": [
+    {
+      "type": "heard",
+      "speaker": "alice",
+      "text": "Let's do a quick recap at the end."
+    },
+    {
+      "type": "heard",
+      "speaker": "bob",
+      "text": "I'll write the summary myself."
+    },
+    {
+      "type": "summary"
+    },
+    {
+      "type": "heard",
+      "speaker": "alice",
+      "text": "Red Water, give us a recap."
+    }
+  ],
+  "expect": {
+    "spoken_count": 2,
+    "llm_calls": 2
+  }
+}

@@ -72,6 +72,12 @@
 
   .composer { display: flex; gap: 8px; padding: 14px 22px; border-top: 1px solid var(--line); }
   .composer input { flex: 1; background: var(--panel); border: 1px solid var(--line); color: var(--text); border-radius: 8px; padding: 11px 13px; font: inherit; }
+  .btn-summary { background: var(--panel-2); color: var(--text); border: 1px solid var(--line); padding: 0 14px; white-space: nowrap; }
+  .summary { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; font-size: 13px; line-height: 1.45; }
+  .summary h4 { margin: 8px 0 4px; font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+  .summary p { margin: 0 0 6px; }
+  .summary ul { margin: 0; padding-left: 18px; }
+  #summarybox[hidden] { display: none; }
   .btn-ask { background: var(--red); color: white; padding: 0 16px; font-weight: 600; white-space: nowrap; }
   .btn-ask.armed { background: var(--amber); color: #1a1205; }
   .btn-send { background: var(--panel-2); color: var(--text); padding: 0 14px; border: 1px solid var(--line); }
@@ -130,10 +136,15 @@
       <button type="button" class="btn-ask" id="ask" title="Your next line goes to Red Water">Ask Red Water</button>
       <input id="say" placeholder="Type to the meeting…  (start with “Red Water, …” to call it)" aria-label="Say something to the meeting">
       <button type="submit" class="btn-send">Send</button>
+      <button type="button" class="btn-summary" id="summarise" title="Red Water summarises the meeting (key: M)">Summary</button>
     </form>
   </section>
 
   <aside>
+    <div id="summarybox" hidden>
+      <h2>Meeting summary</h2>
+      <div class="summary" id="summary"></div>
+    </div>
     <div>
       <h2>Needs approval</h2>
       <div id="pending"><p class="muted">Nothing waiting. Red Water asks before it acts.</p></div>
@@ -190,6 +201,23 @@ function addLine(kind, who, text, t, extra = "") {
   if (atBottom) feed.scrollTop = feed.scrollHeight;
   return row;
 }
+
+// The summary is shown as text only (never as HTML): a tiny markdown subset, built with
+// textContent so nothing the model says can inject markup.
+function renderSummary(md) {
+  if (!md) return;
+  const box = $("summary"); box.replaceChildren();
+  let list = null;
+  for (const raw of md.split("\n")) {
+    const line = raw.trim();
+    if (!line || line.startsWith("# ")) { list = null; continue; }
+    if (line.startsWith("## ")) { box.append(el("h4", "", line.slice(3))); list = null; continue; }
+    if (line.startsWith("- ")) { if (!list) { list = el("ul", ""); box.append(list); } list.append(el("li", "", line.slice(2))); continue; }
+    list = null; box.append(el("p", line.startsWith("_") ? "muted" : "", line.replace(/^_|_$/g, "")));
+  }
+  $("summarybox").hidden = false;
+}
+$("summarise").onclick = () => send({ cmd: "summary" });
 
 function toast(text) {
   const el = $("toast"); el.textContent = text; el.classList.add("show");
@@ -279,6 +307,7 @@ function handle(msg) {
         setState(msg.speaking ? "speaking" : "idle");
       }
       renderMetrics(msg.metrics, msg.tasks);
+      if (msg.summary) renderSummary(msg.summary);
       break;
     case "heard":
       addLine("", msg.speaker, msg.text, msg.t, msg.called ? "called" : "");
@@ -294,6 +323,9 @@ function handle(msg) {
       break;
     case "state":
       setState(msg.state);
+      break;
+    case "summary":
+      renderSummary(msg.markdown);
       break;
     case "button":
       armed = true; $("ask").classList.add("armed"); $("ask").textContent = "Listening for you…";
@@ -338,6 +370,7 @@ document.addEventListener("keydown", (e) => {
   if (k === "a") send({ cmd: "approve" });
   else if (k === "r") send({ cmd: "reject" });
   else if (k === "u") send({ cmd: "undo" });
+  else if (k === "m") send({ cmd: "summary" });
   else if (k === "/") { e.preventDefault(); $("say").focus(); }
 });
 
