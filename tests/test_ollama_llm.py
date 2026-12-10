@@ -226,7 +226,7 @@ def clean_env(monkeypatch):
 def test_default_model_and_host(clean_env):
     llm = OllamaLLM.from_env()
 
-    assert llm.models == ["qwen3.5:2b"]
+    assert llm.models == ["qwen3.5:4b"]
     assert llm.url == "http://localhost:11434"
 
 

@@ -36,8 +36,8 @@ def test_local_first_with_gemini_fallback(setup):
 
     assert isinstance(llm, FallbackLLM)
     assert isinstance(llm.primary, OllamaLLM) and isinstance(llm.fallback, GeminiLLM)
-    assert name == "local qwen3.5:2b (fallback: Gemini gemini-3.5-flash-lite)"
-    assert warmed == [["qwen3.5:2b"]]
+    assert name == "local qwen3.5:4b (fallback: Gemini gemini-3.5-flash-lite)"
+    assert warmed == [["qwen3.5:4b"]]
 
 
 def test_local_without_a_key_has_no_fallback(setup):

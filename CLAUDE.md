@@ -16,7 +16,7 @@ of relying on chat.
 Plus: a short meeting summary, persona routing ("souls": Secretary = fast, PM/PO = deep),
 and simple measurements (latency, reliability). **Target: Mac only, but keep it Raspberry Pi
 friendly** (no macOS-only code; small models). **Product LLM: local first** — a small model on Ollama
-(`qwen3.5:2b`, measured with `make llm`), with Gemini `gemini-3.5-flash-lite` as the fallback.
+(`qwen3.5:4b`, measured with `make llm`), with Gemini `gemini-3.5-flash-lite` as the fallback.
 Repo is private. See ADR 0006 and 0013.
 
 These three behaviours are **product invariants**. Any change that could break one
