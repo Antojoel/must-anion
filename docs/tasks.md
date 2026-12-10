@@ -45,6 +45,7 @@ Every task needs acceptance criteria in the **Acceptance criteria** section at t
 | P17 | Kokoro-82M voice (kokoro-onnx, no torch) as default TTS, Piper kept; engine + voice switchable live from the web UI; measured first-audio latency | builder | done | task/P17-kokoro-82m-voice (merged) |
 | P18 | Voice follow-ups (review P17): checksum + .part cleanup for the Kokoro download, startup Piper-fallback test, measured Piper latency in ADR 0014 | | todo | |
 | P19 | Speaker mode (no headphones): Red Water must not hear itself — echo cancellation with the playback as reference (cross-platform, Pi-friendly), drop transcripts that repeat what it just said, barge-in needs real human speech over the echo; live test on laptop speakers | builder | review | task/P19-speaker-mode-no |
+| P20 | Speaker mode with real echo cancellation: the OS echo canceller (macOS voice processing I/O, as FaceTime uses) as an optional backend for mic + playback; Pi keeps the P19 guard; ADR (macOS-only backend); live test: normal-voice 'Wait' stops it on laptop speakers | | todo | |
 
 ## Deliverables
 
