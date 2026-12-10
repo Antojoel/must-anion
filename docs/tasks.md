@@ -11,7 +11,7 @@ Every task needs acceptance criteria in the **Acceptance criteria** section at t
 |---|---|---|---|---|
 | E1 | Repo skeleton, CLAUDE.md, ADRs, task board, handoff, worklog | human | done | main |
 | E2 | Agent role definitions in `.claude/agents/` (planner, builder, tester, reviewer) | lead | done | task/E2-agent-roles (merged) |
-| E3 | Worktree script: create/list/remove a worktree per task | lead | doing | task/E3-worktree-script |
+| E3 | Worktree script: create/list/remove a worktree per task | lead | review | task/E3-worktree-script |
 | E4 | `make check` gate: ruff + pytest + evals, with a summary output | | todo | |
 | E5 | Eval harness skeleton (`evals/`) with fakes for STT/LLM/TTS | | todo | |
 | E6 | Overnight run script (headless) + morning report in `reports/` | | todo | |
