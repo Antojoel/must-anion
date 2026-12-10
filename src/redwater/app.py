@@ -293,8 +293,12 @@ class App:
                 # Barge-in happens here, on the input thread: the core thread may be busy
                 # waiting for the model, and the voice must not wait for it (review P2 #1).
                 if self.tts.speaking:
+                    before = getattr(self.tts.inner, "last_stop_latency_ms", None)
                     self.tts.stop()
                     self.assistant.metrics.interruptions += 1
+                    after = getattr(self.tts.inner, "last_stop_latency_ms", None)
+                    if after is not before:  # a new measurement, not an earlier stop's
+                        event = dataclasses.replace(event, stop_ms=_round(after))
             self.publish({"type": "speech"})
         elif isinstance(event, Heard) and event.speech_seq is None:
             with self._input_lock:
@@ -476,6 +480,7 @@ class App:
             record.update(asdict(event))
         m = self.assistant.metrics
         record["response_ms"] = round(m.response_ms[-1]) if m.response_ms else None
+        record["replies"] = len(m.response_ms)  # tells a new response_ms from a repeated one
         record["interruptions"] = m.interruptions
         self.log_path.parent.mkdir(parents=True, exist_ok=True)
         with self.log_path.open("a") as f:

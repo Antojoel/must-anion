@@ -68,6 +68,8 @@ make run      # run Red Water live: mic + voice + model, opens the web page (use
 make asr      # rank speech-to-text models on saved voice clips -> reports/asr-latest.md
 make llm      # rank local models (Ollama) on Red Water's requests -> reports/llm-latest.md
 
+make metrics  # session logs + latest eval run -> reports/metrics-latest.md
+
 uv run python scripts/listen.py                               # live mic check (Ctrl-C to stop)
 uv run python scripts/listen.py --save private/stt-clips      # also save each utterance for `make asr`
 
