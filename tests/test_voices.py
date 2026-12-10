@@ -129,3 +129,121 @@ def test_app_switches_voice_from_the_ui_and_previews(tmp_path) -> None:
 
 def test_voice_is_not_a_meeting_event() -> None:
     assert command_to_event({"cmd": "voice", "engine": "kokoro"}) is None
+
+
+@pytest.mark.parametrize("engine", [[1], {}, 3, None, "espeak"])
+def test_bad_engines_are_invalid_not_crashes(engine) -> None:
+    vm = manager([])
+    assert vm.valid(engine, None) is False
+
+
+def test_real_set_voice_rejects_bad_input_over_http() -> None:
+    from test_web import post  # noqa: I001
+
+    from redwater.web import WebUI
+
+    clock = FakeClock()
+    app = App(FakeLLM(clock), _SilentTTS(), show=lambda line: None)
+    app.voices = manager([])
+    ui = WebUI(app, port=0)
+    ui.start()
+    ui.port = ui._server.server_address[1]
+    try:
+        for engine in ([1], {}, 3, "espeak"):
+            assert post(ui, {"cmd": "voice", "engine": engine}) == 400
+        assert post(ui, {"cmd": "voice", "engine": "kokoro", "voice": ["x"]}) == 400
+    finally:
+        ui.stop()
+
+
+class _SilentTTS:
+    speaking = False
+
+    def speak(self, text: str) -> None:
+        pass
+
+    def stop(self) -> None:
+        pass
+
+
+def test_last_voice_request_wins_even_if_an_older_one_loads_slower() -> None:
+    import threading
+
+    release_slow = threading.Event()
+    applied: list = []
+
+    class Slow(Named):
+        def load(self) -> None:
+            release_slow.wait(5)
+
+    vm = VoiceManager(
+        applied.append,
+        factories={"kokoro": lambda v: Slow("slow", 24_000), "piper": lambda v: Named("p", 16_000)},
+        voices={"kokoro": {"af_heart": "x"}, "piper": {"lessac": "x"}},
+    )
+    clock = FakeClock()
+    app = App(FakeLLM(clock), _SilentTTS(), show=lambda line: None)
+    app.voices = vm
+    assert app.set_voice("kokoro", None)  # older, slow to load
+    assert app.set_voice("piper", None)  # newer, fast
+    deadline = time.monotonic() + 5
+    while vm.engine != "piper" and time.monotonic() < deadline:
+        time.sleep(0.01)
+    release_slow.set()
+    time.sleep(0.2)
+    assert vm.engine == "piper" and [s.name for s in applied] == ["p"]
+
+
+def test_preview_does_not_cut_off_a_reply() -> None:
+    spoken: list[str] = []
+
+    class Busy(_SilentTTS):
+        speaking = True
+
+        def speak(self, text: str) -> None:
+            spoken.append(text)
+
+    clock = FakeClock()
+    app = App(FakeLLM(clock), Busy(), show=lambda line: None)
+    app.voices = manager([])
+    app.voices.select("kokoro")
+    app._voice_request = 1
+    app._after_voice_change(preview=True, request=1)
+    assert spoken == []
+
+
+def test_stop_still_works_after_a_switch() -> None:
+    kokoro, piper = Named("k", 24_000), Named("p", 16_000)
+    tts = PiperTTS(synthesiser=kokoro, sink_factory=lambda rate: FakeAudioSink(rate, realtime=True))
+    tts.set_synthesiser(piper)
+    tts.speak("A long sentence. Another one. And a third one to keep it talking.")
+    time.sleep(0.05)
+    tts.stop()
+    assert not tts.speaking and tts.last_stop_latency_ms is not None
+
+
+def test_cross_site_voice_command_is_refused() -> None:
+    from test_web import raw
+
+    from redwater.web import WebUI
+
+    clock = FakeClock()
+    app = App(FakeLLM(clock), _SilentTTS(), show=lambda line: None)
+    app.voices = manager([])
+    app.voices.select("kokoro")
+    ui = WebUI(app, port=0)
+    ui.start()
+    ui.port = ui._server.server_address[1]
+    try:
+        body = b'{"cmd": "voice", "engine": "piper"}'
+        headers = {
+            "Host": f"127.0.0.1:{ui.port}",
+            "Origin": "http://evil.example",
+            "Content_Type": "application/json",
+            "Content_Length": str(len(body)),
+        }
+        assert raw(ui, "POST", "/api/command", body, **headers) == 403
+        time.sleep(0.2)
+        assert app.voices.engine == "kokoro"
+    finally:
+        ui.stop()

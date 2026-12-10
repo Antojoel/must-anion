@@ -25,6 +25,7 @@ DEFAULT_MODEL_FILE = "kokoro-v1.0.int8.onnx"
 VOICES_FILE = "voices-v1.0.bin"
 DEFAULT_VOICE = "af_heart"
 SAMPLE_RATE = 24_000
+DOWNLOAD_TIMEOUT_S = 30  # per read
 
 # A short, curated list for the UI (English). Any of the 54 voices works via REDWATER_KOKORO_VOICE.
 VOICES = {
@@ -47,7 +48,11 @@ def ensure_files(models_dir: Path = MODELS_DIR, model_file: str = DEFAULT_MODEL_
             continue
         log.warning("Downloading Kokoro %s ...", name)
         tmp = path.with_suffix(path.suffix + ".part")
-        urllib.request.urlretrieve(RELEASE + name, tmp)  # noqa: S310 (fixed https URL)
+        # Timeout so a stalled network cannot hang startup before the Piper fallback.
+        with urllib.request.urlopen(RELEASE + name, timeout=DOWNLOAD_TIMEOUT_S) as response:  # noqa: S310
+            with tmp.open("wb") as out:
+                while chunk := response.read(1 << 20):
+                    out.write(chunk)
         tmp.rename(path)
 
 

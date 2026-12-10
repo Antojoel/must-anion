@@ -13,6 +13,9 @@ make llm     # rank local models (Ollama) on Red Water's requests
 make asr     # rank speech-to-text models on your saved voice clips
 ```
 
+Voice: Kokoro (natural) by default, Piper (fastest; use it on a Raspberry Pi) with
+`--voice piper` or `REDWATER_TTS_ENGINE=piper`. Switch live in the web page (Voice ▸ ▶ Preview).
+
 Mic check: `uv run python scripts/listen.py` (add `--save private/stt-clips` to record clips for
 `make asr`; put one reference line per clip in `private/stt-clips/expected.txt`). Clips stay in
 `private/`, which git ignores.

@@ -159,6 +159,7 @@ class App:
         self._statuses: dict[int, str] = {}
         self._thread: threading.Thread | None = None
         self.voices: Any = None  # a VoiceManager when the voice can be switched (P17)
+        self._voice_request = 0
         # Rebuilt by the core thread after every event; other threads read only this copy.
         self.latest_snapshot: dict[str, Any] = self.snapshot()
 
@@ -210,24 +211,33 @@ class App:
         """Switch voice in the background (loading can take a moment). False if invalid."""
         if self.voices is None or not self.voices.valid(engine, voice):
             return False
+        with self._input_lock:
+            self._voice_request += 1
+            request = self._voice_request  # only the newest request may take effect (review P17)
 
         def work() -> None:
             self.publish({"type": "notice", "text": f"Loading voice {engine} {voice or ''}…"})
             try:
-                self.voices.select(engine, voice)
+                synth, chosen = self.voices.prepare(engine, voice)
             except Exception as err:
                 self.publish({"type": "notice", "text": f"Voice failed: {err}"})
                 return
-            self.show(f"🔊 voice: {self.voices.engine} {self.voices.voice}")
-            self.events.put(_Call(self._after_voice_change, preview))
+            with self._input_lock:
+                if request != self._voice_request:
+                    return  # a newer switch was asked for meanwhile: it wins
+                self.voices.activate(synth, engine, chosen)
+            self.show(f"🔊 voice: {engine} {chosen}")
+            self.events.put(_Call(self._after_voice_change, preview, request))
 
         threading.Thread(target=work, name="redwater-voice", daemon=True).start()
         return True
 
-    def _after_voice_change(self, preview: bool) -> None:
+    def _after_voice_change(self, preview: bool, request: int) -> None:
         self.latest_snapshot = self.snapshot()
         self.publish({"type": "voice", **self.voices.options()})
-        if preview:  # the person pressed a button: that is a call (invariant 1)
+        # Preview only for the newest request, only on a button press (invariant 1), and never
+        # over a reply that is still playing (that would cut it off).
+        if preview and request == self._voice_request and not self.tts.speaking:
             self.tts.speak(self.PREVIEW)
 
     # ---- input side: any thread ----
@@ -410,8 +420,10 @@ class _Call:
     def run(self) -> None:
         try:
             self.fn(*self.args)
-        except Exception:  # never end the meeting on a UI action
-            pass
+        except Exception:  # never end the meeting on a UI action, but say what went wrong
+            import logging
+
+            logging.getLogger(__name__).exception("core-thread task failed")
 
 
 def _round(value: float | None) -> int | None:

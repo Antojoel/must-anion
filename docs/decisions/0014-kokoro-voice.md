@@ -17,7 +17,9 @@ sounds robotic: the weakest part of the demo. The lead chose Kokoro and asked fo
 - **Switch live** from the web page (engine + voice + ▶ Preview) or `--voice kokoro|piper`,
   `REDWATER_TTS_ENGINE`, `REDWATER_KOKORO_VOICE`, `REDWATER_KOKORO_MODEL`. A switch applies from
   the next utterance: each utterance keeps its synthesiser (and sample rate), so a reply is never
-  cut or garbled mid-sentence. Stop-on-interrupt is unchanged (same playback path).
+  garbled mid-sentence. Stop-on-interrupt is unchanged (same playback path). Only the newest of
+  several quick switches takes effect. The dropdowns switch silently; only ▶ Preview speaks, and
+  not while a reply is playing, so a switch never cuts a reply off.
 - The preview speaks only when a person presses the button: that is a call (invariant 1).
 
 ## Measured (M2 Pro, 2026-12-10)

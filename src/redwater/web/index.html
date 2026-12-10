@@ -256,8 +256,9 @@ function fillVoices(engine, current) {
 function chooseVoice(preview) {
   send({ cmd: "voice", engine: $("engine").value, voice: $("voicename").value || null, preview });
 }
-$("engine").onchange = () => { fillVoices($("engine").value); chooseVoice(true); };
-$("voicename").onchange = () => chooseVoice(true);
+// Changing the dropdowns switches the voice silently; only ▶ Preview speaks (review P17).
+$("engine").onchange = () => { fillVoices($("engine").value); chooseVoice(false); };
+$("voicename").onchange = () => chooseVoice(false);
 $("preview").onclick = () => chooseVoice(true);
 
 function handle(msg) {

@@ -41,14 +41,14 @@ class VoiceManager:
         }
 
     def valid(self, engine: Any, voice: Any) -> bool:
-        if engine not in self.factories:
+        if not isinstance(engine, str) or engine not in self.factories:
             return False
         if voice is None:
             return True
         return isinstance(voice, str) and voice in self.voices.get(engine, {})
 
-    def select(self, engine: str, voice: str | None = None) -> Synthesiser:
-        """Build (or reuse) the synthesiser, load it, and make it the active voice."""
+    def prepare(self, engine: str, voice: str | None = None) -> tuple[Synthesiser, str | None]:
+        """Build (or reuse) and load the synthesiser, without making it active (can be slow)."""
         if not self.valid(engine, voice):
             raise ValueError(f"unknown voice {engine!r}/{voice!r}")
         if voice is None:
@@ -62,8 +62,18 @@ class VoiceManager:
         load = getattr(synth, "load", None) or getattr(synth, "_load", None)
         if callable(load):
             load()
-        self.apply(synth)
-        self.engine, self.voice = engine, voice
+        return synth, voice
+
+    def activate(self, synth: Synthesiser, engine: str, voice: str | None) -> None:
+        """Make it the active voice; the TTS and the recorded engine/voice change together."""
+        with self._lock:
+            self.apply(synth)
+            self.engine, self.voice = engine, voice
+
+    def select(self, engine: str, voice: str | None = None) -> Synthesiser:
+        """prepare + activate (startup, tests)."""
+        synth, voice = self.prepare(engine, voice)
+        self.activate(synth, engine, voice)
         return synth
 
 
