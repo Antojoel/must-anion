@@ -78,8 +78,20 @@ class Metrics:
     interruptions: int = 0
 
 
+_NAME = r"red[\s\-]*water(?!['’]s?\b)\b"  # not "Red Water's" / "Red Waters"
+_REQUEST_WORDS = (
+    r"what|what's|how|why|when|who|where|which|can|could|would|will|should|please|"
+    r"give|tell|show|create|add|make|summari[sz]e|remind|list|explain|help|draft|book|send"
+)
+# A call is: greeting + name ("hey Red Water ..."), name + punctuation or end of utterance
+# ("Red Water, ...", "Red Water?"), or name + a request word ("Red Water what's next").
+# Talking ABOUT Red Water ("Red Water pricing page needs work", "Red Water's notes") is not a call.
 WAKE_RE = re.compile(
-    r"^\s*(?:(?:hey|hi|ok|okay)[\s,]+)?red[\s\-]*water\b[\s,:!.?]*",
+    rf"^\s*(?:"
+    rf"(?:hey|hi|ok|okay)[\s,]+{_NAME}[\s,:!.?]*"
+    rf"|{_NAME}\s*(?:[,:!.?]+\s*|$)"
+    rf"|{_NAME}\s+(?=(?:{_REQUEST_WORDS})\b)"
+    rf")",
     re.IGNORECASE,
 )
 
@@ -112,8 +124,7 @@ class Assistant:
         elif isinstance(event, ButtonPressed):
             self._button_armed = True
         elif isinstance(event, PlaybackFinished):
-            if self.tts.speaking:
-                self.tts.stop()
+            pass  # reported by the TTS adapter; not an interruption
         elif isinstance(event, Approve):
             self._on_approve(event.action_id)
         elif isinstance(event, Reject):
@@ -135,7 +146,9 @@ class Assistant:
             return  # not addressed: stay silent
         heard_at = self.clock.now_ms()
         reply = self.llm.respond(request or "(called with no request)", self.transcript)
-        if reply.action is not None:
+        if reply.action is not None and reply.action.tool not in self.tools:
+            self._say(f"Sorry, I can't do that here: no '{reply.action.tool}' tool.", heard_at)
+        elif reply.action is not None:
             action = self._propose(reply.action)
             self._say(f"{reply.text} Shall I go ahead? (action #{action.id})", heard_at)
         else:

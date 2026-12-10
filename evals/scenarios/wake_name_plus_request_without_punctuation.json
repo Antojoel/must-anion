@@ -1,0 +1,28 @@
+{
+  "name": "wake_name_plus_request_without_punctuation",
+  "invariant": "wake",
+  "description": "STT may drop the comma: name followed by a request word is still a call.",
+  "events": [
+    {
+      "type": "heard",
+      "speaker": "a",
+      "text": "Red Water what's next on the list"
+    },
+    {
+      "type": "playback_finished"
+    },
+    {
+      "type": "heard",
+      "speaker": "b",
+      "text": "red water summarize the decisions"
+    }
+  ],
+  "expect": {
+    "spoken_count": 2,
+    "llm_calls": 2,
+    "spoken_contains": [
+      "what's next on the list",
+      "summarize the decisions"
+    ]
+  }
+}

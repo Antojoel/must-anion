@@ -28,6 +28,19 @@ def with_(**changes):
         (with_(invariant="vibes"), "invariant must be"),
         (with_(expect={}), "must check something"),
         ({**BASE, "extra": 1}, "unknown keys"),
+        (with_(expect={"spoken_contains": "hi"}), "wrong type"),
+        (with_(expect={"spoken_count": "1"}), "wrong type"),
+        (with_(expect={"speaking_at_end": 0}), "wrong type"),
+        (with_(events=[]), "non-empty"),
+        (
+            with_(
+                events=[
+                    {"at_ms": 500, "type": "button"},
+                    {"at_ms": 100, "type": "heard", "speaker": "a", "text": "x"},
+                ]
+            ),
+            "at_ms",
+        ),
     ],
 )
 def test_invalid_scenarios_are_errors(data, message) -> None:
@@ -63,7 +76,40 @@ def test_slow_model_breaks_latency_budget() -> None:
         ("We asked Red Water yesterday", None),
         ("Redwaters are rivers", None),
         ("red waterfall", None),
+        ("Red Water's notes were wrong", None),
+        ("Red Water pricing page needs work", None),
+        ("Red Water what's next", "what's next"),
+        ("Red Water?", ""),
     ],
 )
 def test_strip_wake(text: str, expected: str | None) -> None:
     assert strip_wake(text) == expected
+
+
+def test_unknown_tool_is_refused_not_proposed() -> None:
+    from redwater.core import Assistant, Heard
+    from redwater.fakes import FakeClock, FakeTTS
+    from redwater.interfaces import ActionProposal, Reply
+
+    class WireTransferLLM:
+        def respond(self, request, transcript):
+            return Reply("I can wire the money.", ActionProposal("wire_money", {"amount": 1}))
+
+    clock = FakeClock()
+    tts = FakeTTS(clock)
+    assistant = Assistant(WireTransferLLM(), tts, {}, clock)
+    assistant.handle(Heard("a", "Red Water, pay the vendor"))
+    assert assistant.actions == {}
+    assert "can't do that" in tts.spoken[-1] and "go ahead" not in tts.spoken[-1]
+
+
+def test_playback_finished_is_not_an_interruption() -> None:
+    events = [
+        {"type": "heard", "speaker": "a", "text": "Red Water, hi"},
+        {"type": "playback_finished"},
+        {"type": "speech_started", "speaker": "b"},
+    ]
+    result = scenario.run(
+        with_(events=events, expect={"interruptions": 0, "speaking_at_end": False})
+    )
+    assert result.passed, result.failures

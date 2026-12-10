@@ -39,10 +39,34 @@ EVENTS: dict[str, tuple[Any, set[str]]] = {
     "heard": (lambda e: Heard(e["speaker"], e["text"]), {"speaker", "text"}),
     "speech_started": (lambda e: SpeechStarted(e.get("speaker", "human")), {"speaker"}),
     "button": (lambda e: ButtonPressed(), set()),
-    "playback_finished": (lambda e: PlaybackFinished(), set()),
+    "playback_finished": (lambda e: PlaybackFinished(), set()),  # runner also ends fake playback
     "approve": (lambda e: Approve(e.get("action_id")), {"action_id"}),
     "reject": (lambda e: Reject(e.get("action_id")), {"action_id"}),
     "undo": (lambda e: Undo(e.get("action_id")), {"action_id"}),
+}
+
+
+def _str_list(v: Any) -> bool:
+    return isinstance(v, list) and all(isinstance(x, str) for x in v)
+
+
+def _int(v: Any) -> bool:
+    return isinstance(v, int) and not isinstance(v, bool) and v >= 0
+
+
+def _num(v: Any) -> bool:
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and v >= 0
+
+
+EXPECTATION_TYPES = {
+    "spoken_count": _int,
+    "spoken_contains": _str_list,
+    "speaking_at_end": lambda v: isinstance(v, bool),
+    "interruptions": _int,
+    "llm_calls": _int,
+    "tasks": _str_list,
+    "action_statuses": _str_list,
+    "max_response_ms": _num,
 }
 
 EXPECTATIONS = {
@@ -85,7 +109,14 @@ def validate(data: dict[str, Any], label: str) -> None:
             raise ScenarioError(f"{label}: missing '{key}'")
     if data["invariant"] not in INVARIANTS:
         raise ScenarioError(f"{label}: invariant must be one of {sorted(INVARIANTS)}")
+    if not isinstance(data["events"], list) or not data["events"]:
+        raise ScenarioError(f"{label}: 'events' must be a non-empty list")
+    last_at = 0.0
     for i, event in enumerate(data["events"]):
+        if "at_ms" in event:
+            if not _num(event["at_ms"]) or event["at_ms"] < last_at:
+                raise ScenarioError(f"{label}: event {i} at_ms must be a number >= {last_at}")
+            last_at = event["at_ms"]
         kind = event.get("type")
         if kind not in EVENTS:
             raise ScenarioError(f"{label}: event {i} has unknown type {kind!r}")
@@ -97,6 +128,9 @@ def validate(data: dict[str, Any], label: str) -> None:
         raise ScenarioError(f"{label}: unknown expectations {sorted(unknown_expect)}")
     if not data["expect"]:
         raise ScenarioError(f"{label}: 'expect' is empty — a scenario must check something")
+    for key, value in data["expect"].items():
+        if not EXPECTATION_TYPES[key](value):
+            raise ScenarioError(f"{label}: expectation '{key}' has the wrong type: {value!r}")
 
 
 def run(data: dict[str, Any]) -> ScenarioResult:
@@ -110,6 +144,8 @@ def run(data: dict[str, Any]) -> ScenarioResult:
     for event in data["events"]:
         if "at_ms" in event:
             clock.set(event["at_ms"])
+        if event["type"] == "playback_finished":
+            tts.finish()
         build: Any = EVENTS[event["type"]][0]
         parsed: Event = build(event)
         assistant.handle(parsed)
