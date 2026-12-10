@@ -35,9 +35,13 @@ class Heard:
 
 @dataclass(frozen=True)
 class SpeechStarted:
-    """Voice activity: a human started talking."""
+    """Voice activity: a human started talking.
+
+    `stop_ms`: set by the live app when this speech cut Red Water off (for the session log).
+    """
 
     speaker: str
+    stop_ms: float | None = field(default=None, compare=False)
 
 
 @dataclass(frozen=True)

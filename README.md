@@ -11,6 +11,7 @@ make check   # lint + tests + evals
 make run     # Red Water live: mic + voice + local model + web page at http://127.0.0.1:8765 (use headphones)
 make llm     # rank local models (Ollama) on Red Water's requests
 make asr     # rank speech-to-text models on your saved voice clips
+make metrics # latency, stop time, wake accuracy, eval pass rate -> reports/metrics-latest.md
 ```
 
 Voice: Kokoro (natural) by default, Piper (fastest; use it on a Raspberry Pi) with
