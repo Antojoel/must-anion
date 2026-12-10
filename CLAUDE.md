@@ -14,7 +14,9 @@ of relying on chat.
 3. **Asks approval before any action** — propose → approve/reject → undo. Actions use **mock tools only**.
 
 Plus: a short meeting summary, persona routing ("souls": Secretary = fast, PM/PO = deep),
-and simple measurements (latency, reliability). Target: laptop first, Raspberry Pi as bonus.
+and simple measurements (latency, reliability). **Target: Mac only, but keep it Raspberry Pi
+friendly** (no macOS-only code; small models). **Product LLM: Gemini API, smallest tier
+(`gemini-3.5-flash-lite`) for everything.** Repo is private. See ADR 0006.
 
 These three behaviours are **product invariants**. Any change that could break one
 must come with a test or eval that proves it still holds.

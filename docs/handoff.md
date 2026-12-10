@@ -51,9 +51,13 @@ _Update at the end of every work session (human or agent). Newest state on top._
 1. E6 — overnight run script (+ E11 #1–2: step timeout, no stale report) (must be running before end of day).
 2. P1 — audio spike to confirm the product stack on laptop (and Pi if reachable).
 
+## Decided by the lead (2026-12-10, ADR 0006)
+
+- Mac only for now; Raspberry Pi deferred, code stays Pi-friendly.
+- Repo stays private.
+- Product LLM: Gemini API, `gemini-3.5-flash-lite` for both personas; local small STT/TTS.
+
 ## Open questions (for the Red Water team)
 
-- Does audio in/out work on the Pi through AnyDesk, or is a laptop demo preferred?
-- Repo public or private-with-access?
-- Live pitch or Loom; deadline?
+- Live pitch or Loom; deadline on Dec 11?
 - Preferred meeting input: live mic, recorded audio, or text simulator?

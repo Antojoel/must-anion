@@ -35,7 +35,7 @@ Every task needs acceptance criteria in the **Acceptance criteria** section at t
 | P7 | Meeting summary (decisions, actions, owners) | | todo | |
 | P8 | Metrics: latency, interrupt stop time, wake accuracy, eval pass rate — also measure interruption stop latency (E5 #6) | | todo | |
 | P9 | Web UI: transcript, state, approval cards, summary, metrics | | todo | |
-| P10 | Raspberry Pi deployment (bonus) | | todo | |
+| P10 | Raspberry Pi deployment (bonus) — deferred by lead (ADR 0006); keep code Pi-friendly | lead | blocked (deferred) | |
 
 ## Deliverables
 
@@ -43,7 +43,7 @@ Every task needs acceptance criteria in the **Acceptance criteria** section at t
 |---|---|---|---|
 | D1 | "What you used" table | | todo |
 | D2 | Pitch / Loom recording | | todo |
-| D3 | Push public repo to GitHub | | todo |
+| D3 | Repo stays private; share access with the Red Water team on request | | todo |
 
 ## Acceptance criteria
 

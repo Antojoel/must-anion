@@ -1,7 +1,7 @@
 # 0002 — Red Water product stack
 
 - **Date:** 2026-12-10
-- **Status:** proposed (confirm after first spike)
+- **Status:** partly superseded by [0006](0006-mac-target-gemini-mini-models.md) (LLM → Gemini mini; target → Mac, Pi-friendly)
 - **Decided by:** human
 
 ## Context
