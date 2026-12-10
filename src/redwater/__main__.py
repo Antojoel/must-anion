@@ -118,9 +118,9 @@ def main(argv: list[str] | None = None) -> int:
         stt.load()
         gate = None
         if speaker_mode and not args.mute:
-            from redwater.echo import EchoGuard
+            from redwater.echo import EchoGuard, ratio_from_env
 
-            guard = EchoGuard()
+            guard = EchoGuard(ratio=ratio_from_env())
             app.enable_speaker_mode(guard)
             tts.on_block = guard.note_playback
             gate = guard.allows

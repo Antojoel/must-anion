@@ -50,7 +50,9 @@ def test_echo_is_learned_and_ignored_but_a_louder_person_gets_through() -> None:
     assert g.coupling == pytest.approx(0.1, rel=0.2)
     g.note_playback(playback(0.3))
     assert g.allows(tone(0.12))  # a person 4x louder than the echo: barge-in still works
-    assert g.echo_frames == 40
+    g.note_playback(playback(0.3))
+    assert not g.allows(tone(0.07))  # 2.3x the echo: within the echo's own swings
+    assert g.echo_frames == 41
 
 
 def test_quiet_frames_during_playback_never_count_even_before_learning() -> None:
@@ -76,9 +78,12 @@ def test_own_words_are_dropped_only_right_after_playing() -> None:
     assert g.is_own_voice("Done.")
     assert g.is_own_voice("create task send deck to client")
     assert not g.is_own_voice("No, wait, I meant the venue.")
+    g.note_said("We picked Friday for the beta.")
+    assert g.is_own_voice("fried.")  # live test: 'Friday' came back as 'fried'
+    assert not g.is_own_voice("stop")
     clock.t += 10  # long after it stopped playing: a person saying "Done." is a person
     assert not g.is_own_voice("Done.")
-    assert g.dropped == 2
+    assert g.dropped == 3
 
 
 @pytest.mark.parametrize(
@@ -139,3 +144,13 @@ def test_app_drops_its_own_voice_but_never_typed_lines() -> None:
         queued.append(app.events.get_nowait())
     assert [e.text for e in queued] == ["Shall I go ahead?"]
     assert guard.dropped == 1
+
+
+def test_ratio_from_env(monkeypatch) -> None:
+    from redwater.echo import ratio_from_env
+
+    monkeypatch.setenv("REDWATER_ECHO_RATIO", "4")
+    assert ratio_from_env() == 4
+    for bad in ("x", "0", "-1"):
+        monkeypatch.setenv("REDWATER_ECHO_RATIO", bad)
+        assert ratio_from_env() == 3.0

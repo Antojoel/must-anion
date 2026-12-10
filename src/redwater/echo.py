@@ -16,6 +16,8 @@ With headphones neither layer is needed, and speaker mode is off (`--speaker-mod
 
 from __future__ import annotations
 
+import difflib
+import os
 import re
 import threading
 import time
@@ -40,7 +42,10 @@ class EchoGuard:
     def __init__(
         self,
         *,
-        ratio: float = 2.0,  # a person must be this many times louder than the expected echo
+        # A person must be this many times louder than the expected echo. Measured on a MacBook
+        # Pro (2026-12-10): echo is ~0.2x the playback level but swings a lot; at 2x, 8 echo
+        # frames in a row passed (a false barge-in); at 3x, at most 2 (the segmenter needs 4).
+        ratio: float = 3.0,
         floor: float = 0.004,  # ... plus this (mic RMS, full scale 1.0)
         window_s: float = 0.3,  # playback blocks this recent can be in the mic now
         tail_s: float = 0.35,  # room echo after the last block
@@ -111,11 +116,28 @@ class EchoGuard:
             for said_at, said in self._said:
                 if now - said_at > self.said_window_s:
                     continue
-                inside = sum(1 for w in words if w in said)
+                inside = sum(1 for w in words if _close(w, said))
                 if inside / len(words) >= self.overlap:
                     self.dropped += 1
                     return True
         return False
+
+
+def _close(word: str, said: set[str]) -> bool:
+    """The word, or one speech-to-text could have made of it ('fried' for 'Friday')."""
+    if word in said:
+        return True
+    return len(word) >= 4 and any(
+        difflib.SequenceMatcher(None, word, s).ratio() >= 0.7 for s in said if len(s) >= 4
+    )
+
+
+def ratio_from_env(default: float = 3.0) -> float:
+    try:
+        value = float(os.environ.get("REDWATER_ECHO_RATIO", default))
+    except ValueError:
+        return default
+    return value if value > 0 else default
 
 
 def speaker_mode_for(output_name: str, setting: str = "auto") -> bool:
