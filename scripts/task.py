@@ -63,7 +63,7 @@ def worktrees(root: Path) -> list[tuple[Path, str]]:
 
 def wt_root(root: Path) -> Path:
     override = os.environ.get("REDWATER_WT_ROOT")
-    return Path(override) if override else root.parent / "redwater-wt"
+    return Path(override) if override else root.parent / f"{root.name}-wt"
 
 
 def env_flag(name: str) -> bool:
