@@ -151,7 +151,7 @@ SUMMARY_REQUEST = (
     "Summarise this meeting so far for the people in it, in at most 2 short spoken sentences: "
     "the decisions made and the open questions, with who owns what if someone was named. Use "
     "only what was said in the transcript; if nothing was decided, say so. Do not propose any "
-    "action."
+    "action: reply in your usual JSON format, with the summary as the text and no action."
 )
 SPOKEN_SENTENCES = 3
 _SENTENCE_END = re.compile(r"(?<=[.!?])\s+")
