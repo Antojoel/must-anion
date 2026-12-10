@@ -8,7 +8,10 @@ uv run python scripts/listen.py --seconds 20
 from __future__ import annotations
 
 import argparse
+import json
 import time
+from datetime import datetime
+from pathlib import Path
 
 from redwater.audio_in import (
     Microphone,
@@ -36,8 +39,12 @@ def main() -> None:
         pass
 
     transcriber = WhisperTranscriber()
-    print(f"Loading speech model '{transcriber.model_size}' ...", flush=True)
+    print(
+        f"Loading speech model '{transcriber.model_size}' on {transcriber.device} ...", flush=True
+    )
     transcriber.load()
+    live_log = Path(__file__).resolve().parents[1] / "reports" / "asr-live.jsonl"
+    live_log.parent.mkdir(exist_ok=True)
     t0 = time.perf_counter()
 
     def emit(event) -> None:
@@ -49,6 +56,15 @@ def main() -> None:
             called = strip_wake(event.text) is not None
             tag = "📣 CALLED" if called else "📝 heard "
             print(f"{stamp}  {tag}: {event.text}   (speech-to-text {stt})", flush=True)
+            record = {
+                "at": datetime.now().astimezone().isoformat(timespec="seconds"),
+                "asr": transcriber.name,
+                "stt_ms": round(segmenter.stt_ms[-1]) if segmenter.stt_ms else None,
+                "called": called,
+                "text": event.text,
+            }
+            with live_log.open("a") as f:
+                f.write(json.dumps(record) + "\n")
 
     stt = RecordingTranscriber(transcriber, args.save) if args.save else transcriber
     segmenter = Segmenter(SileroVAD(), stt, emit)

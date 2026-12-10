@@ -1,4 +1,4 @@
-.PHONY: setup check lint test evals run
+.PHONY: setup check lint test evals run asr
 
 setup:
 	uv sync
@@ -20,3 +20,7 @@ check:
 
 run:
 	uv run python -m redwater
+
+# Rank speech-to-text candidates on saved voice clips (private/stt-clips) -> reports/asr-latest.md
+asr:
+	uv run python scripts/asr_bench.py

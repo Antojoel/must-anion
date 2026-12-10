@@ -66,8 +66,22 @@ class SileroVAD:
 # ---------- speech-to-text ----------
 
 
+DEFAULT_STT_MODEL = "small.en"  # chosen by measurement on real voice (see ADR 0007)
+
+
+def default_device() -> str:
+    """Apple GPU (mps) on Apple Silicon Macs, CPU everywhere else (Raspberry Pi, Linux, Intel)."""
+    import platform
+    import sys
+
+    env = os.environ.get("REDWATER_STT_DEVICE")
+    if env:
+        return env
+    return "mps" if sys.platform == "darwin" and platform.machine() == "arm64" else "cpu"
+
+
 class WhisperTranscriber:
-    """faster-whisper, CPU, int8 weights; size from REDWATER_STT_MODEL (default base)."""
+    """faster-whisper with int8 weights. Model from REDWATER_STT_MODEL (default small.en)."""
 
     def __init__(
         self,
@@ -76,23 +90,30 @@ class WhisperTranscriber:
         hotwords: str | None = None,
         device: str | None = None,
     ) -> None:
-        self.model_size = model_size or os.environ.get("REDWATER_STT_MODEL", "base")
+        self.model_size = model_size or os.environ.get("REDWATER_STT_MODEL", DEFAULT_STT_MODEL)
         self.language = language
-        # Bias recognition toward the wake name; "" disables it.
-        self.hotwords = (
-            hotwords
-            if hotwords is not None
-            else os.environ.get("REDWATER_STT_HOTWORDS", "Red Water")
-        )
-        # "cpu" everywhere (Pi-friendly); "auto" lets CTranslate2 pick a faster backend if present.
-        self.device = device or os.environ.get("REDWATER_STT_DEVICE", "cpu")
+        # Optional bias toward the wake name. Off by default: `make asr` showed no accuracy gain
+        # for small.en (+65 ms) and a loss for base models (ADR 0007).
+        default_hot = os.environ.get("REDWATER_STT_HOTWORDS", "")
+        self.hotwords = hotwords if hotwords is not None else default_hot
+        self.device = device or default_device()
+        self.name = f"whisper:{self.model_size}:{self.device}" + ("+hot" if self.hotwords else "")
         self._model = None
 
     def load(self) -> None:
-        if self._model is None:
-            from faster_whisper import WhisperModel
+        if self._model is not None:
+            return
+        from faster_whisper import WhisperModel
 
+        try:
             self._model = WhisperModel(self.model_size, device=self.device, compute_type="int8")
+        except Exception:
+            if self.device == "cpu":
+                raise
+            # GPU backend unavailable (e.g. older CTranslate2): fall back to CPU, keep running.
+            self.device = "cpu"
+            self.name = f"whisper:{self.model_size}:cpu" + ("+hot" if self.hotwords else "")
+            self._model = WhisperModel(self.model_size, device="cpu", compute_type="int8")
 
     def transcribe(self, audio: np.ndarray) -> str:
         self.load()
