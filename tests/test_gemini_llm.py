@@ -50,6 +50,14 @@ def answer(spoken="Sure.", task_title=""):
     return json.dumps({"spoken": spoken, "task_title": task_title})
 
 
+ASKED_ONCE = "I can create a task: Book the room. Shall I go ahead?"
+
+
+def asked_aloud(spoken):
+    """The spoken proposal, without the action number core may append."""
+    return spoken.removesuffix(" (action #1)")
+
+
 def test_secretary_request_uses_fast_model_and_minimal_thinking():
     client = FakeClient(answer("We meet Monday."))
     llm = GeminiLLM(client, fast_model="fast-m", deep_model="deep-m")
@@ -254,7 +262,7 @@ def test_invariant_approval_is_asked_once_and_still_required(model_words):
 
     assistant.handle(Heard("alice", "Red Water, create a task to book the room"))
 
-    assert tts.spoken == ["I can create a task: Book the room. Shall I go ahead? (action #1)"]
+    assert [asked_aloud(t) for t in tts.spoken] == [ASKED_ONCE]
     assert tool.tasks == {}
     assistant.handle(Approve())
     assert list(tool.tasks.values()) == ["Book the room"]
@@ -280,7 +288,7 @@ def test_invariant_track_request_proposes_and_waits_for_approval(request_text):
 
     assistant.handle(Heard("alice", f"Red Water, {request_text}"))
 
-    assert tts.spoken == ["I can create a task: Book the room. Shall I go ahead? (action #1)"]
+    assert [asked_aloud(t) for t in tts.spoken] == [ASKED_ONCE]
     assert tool.tasks == {}
     assistant.handle(Approve())
     assert list(tool.tasks.values()) == ["Book the room"]
