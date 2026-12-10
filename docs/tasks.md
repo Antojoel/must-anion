@@ -91,3 +91,15 @@ Written by the planner (or lead) before a task starts. Reviewers check against t
 - At least 10 scenarios covering all three invariants, incl. false-trigger and double-approve cases;
   response delay is recorded and checked.
 - All offline, `make check` runs them in seconds and passes.
+
+### E12 — Agent run logs + review index (for the demo)
+- `scripts/agent.py run <role> <ID> "<prompt>"` runs `claude -p --agent <role>` in the task's
+  worktree with that role's allowed tools, and records the run in `docs/agent-runs/<ID>/NN-<role>.{md,jsonl}`:
+  the full trace (every tool call) and a readable transcript (role, time, duration, cost, prompt,
+  tool calls, final reply). Records are committed on `main` (bookkeeping), never on the task branch,
+  so they don't break the review-commit rule.
+- The 8 reviewer outputs from E2–E5 are imported (marked as final-reply-only).
+- `scripts/agent.py index` writes `docs/reviews/INDEX.md`: per task, the review rounds and verdicts
+  (e.g. CHANGES → CHANGES → APPROVE) with links to reviews and run records; `run` refreshes it.
+- Task worktrees live in `../<repo-name>-wt/<ID>` (here `../must-anion-wt/`), not `../redwater-wt/`.
+- Tests use a fake `claude` command (no API calls); `make check` passes.
