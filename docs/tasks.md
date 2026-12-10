@@ -36,7 +36,7 @@ Every task needs acceptance criteria in the **Acceptance criteria** section at t
 | P8 | Metrics: latency, interrupt stop time, wake accuracy, eval pass rate — also measure interruption stop latency (E5 #6) | | todo | |
 | P9 | Web UI: transcript, state, approval cards, summary, metrics | | todo | |
 | P10 | Raspberry Pi deployment (bonus) — deferred by lead (ADR 0006); keep code Pi-friendly | lead | blocked (deferred) | |
-| P11 | Speech filter polish: future-tense/'we've' promises, no repeated proposal sentence, neutral reply for 'note that…', 'track' counts as a task request (review P5 #1–4) | builder | doing | task/P11-speech-filter-polish |
+| P11 | Speech filter polish: future-tense/'we've' promises, no repeated proposal sentence, neutral reply for 'note that…', 'track' counts as a task request (review P5 #1–4) | builder | review | task/P11-speech-filter-polish |
 
 ## Deliverables
 
