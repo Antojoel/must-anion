@@ -2,7 +2,16 @@
 
 _Update at the end of every work session (human or agent). Newest state on top._
 
-## Current state — 2026-12-10, after E2 (merged)
+## Current state — 2026-12-10, after E3 (merged)
+
+- `scripts/task.py start|list|review|merge` runs the task flow. Board edits happen only on `main`;
+  the worklog union-merges. `merge` needs an exact APPROVE verdict committed by the reviewer, no
+  commits after it, and `make check` passing on the merged result.
+- E3 reviewed: CHANGES (3 blocking) → fixed → APPROVE, and merged with its own `merge` gate.
+- Headless reviewer permissions that work: `Edit(docs/reviews/**)`, read-only git, `make check`,
+  `git add docs/reviews/<ID>.md`, `git commit:*`.
+
+## Earlier — after E2 (merged)
 
 - E2 reviewed by the reviewer agent: CHANGES (6 findings) → fixed → APPROVE. See `docs/reviews/E2.md`.
 - Headless agent runs: `claude -p --agent <role> --allowedTools "..." -- "<prompt>"`; use `Edit(path)` rules to limit file writes.
@@ -20,8 +29,9 @@ _Update at the end of every work session (human or agent). Newest state on top._
 
 ## Next up
 
-1. E3/E4 — worktree script and full `make check` gate.
-2. P1 — audio spike to confirm the product stack on laptop (and Pi if reachable).
+1. E4/E5 — full `make check` gate and eval harness with fakes.
+2. E6 — overnight run script (must be running before end of day).
+3. P1 — audio spike to confirm the product stack on laptop (and Pi if reachable).
 
 ## Open questions (for the Red Water team)
 
