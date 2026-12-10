@@ -23,6 +23,7 @@ class ActionProposal:
 class Reply:
     text: str
     action: ActionProposal | None = None
+    persona: str | None = None  # which persona answered, if the model routes by persona
 
 
 class Clock(Protocol):
