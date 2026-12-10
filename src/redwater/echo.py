@@ -149,10 +149,15 @@ def _same(a: str, b: str) -> bool:
 def _in_order(heard: list[str], said: list[str], share: float) -> bool:
     """Do at least `share` of the heard words match a contiguous stretch of `said`, in order?"""
     need = max(1, round(share * len(heard)))
+    # Close words ('fried' for 'Friday') only for 3+ words: a short "Wait!" must not match
+    # "what" (live test 2026-12-10); a short echo like "Done." still matches exactly.
+    same = _same if len(heard) >= 3 else str.__eq__
+    if len(heard) <= 2:
+        need = len(heard)  # ... and every word of it, in order
     for start in range(len(said)):
         matched, j = 0, start
         for word in heard:
-            if j < len(said) and _same(word, said[j]):
+            if j < len(said) and same(word, said[j]):
                 matched += 1
                 j += 1
         if matched >= need:

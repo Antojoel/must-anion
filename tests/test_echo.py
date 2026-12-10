@@ -79,7 +79,8 @@ def test_own_words_are_dropped_only_right_after_playing() -> None:
     assert g.is_own_voice("create task send deck to client")
     assert not g.is_own_voice("No, wait, I meant the venue.")
     g.note_said("We picked Friday for the beta.")
-    assert g.is_own_voice("fried.")  # live test: 'Friday' came back as 'fried'
+    assert g.is_own_voice("we picked fried for the beta")  # 'Friday' heard as 'fried'
+    assert not g.is_own_voice("fried.")  # 1-2 words: exact only
     assert not g.is_own_voice("stop")
     clock.t += 10  # long after it stopped playing: a person saying "Done." is a person
     assert not g.is_own_voice("Done.")
@@ -247,3 +248,13 @@ def test_ratio_from_env(monkeypatch) -> None:
     for bad in ("x", "0", "-1"):
         monkeypatch.setenv("REDWATER_ECHO_RATIO", bad)
         assert ratio_from_env() == 1.5
+
+
+@pytest.mark.parametrize("word", ["Wait!", "Wait what?", "Stop it."])
+def test_a_short_barge_in_is_not_mistaken_for_close_words(word) -> None:
+    # Live test 2026-12-10: "Wait!" stopped Red Water and was then dropped as its own voice,
+    # because 'wait' is close to 'what' in its reply.
+    g = EchoGuard(clock=Clock())
+    g.note_said("I can take notes, recall what was said, and stopped it.")
+    g.note_playback(playback(0.3))
+    assert not g.is_own_voice(word)
