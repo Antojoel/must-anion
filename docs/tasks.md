@@ -11,7 +11,7 @@ Every task needs acceptance criteria in the **Acceptance criteria** section at t
 |---|---|---|---|---|
 | E1 | Repo skeleton, CLAUDE.md, ADRs, task board, handoff, worklog | human | done | main |
 | E2 | Agent role definitions in `.claude/agents/` (planner, builder, tester, reviewer) | lead | done | task/E2-agent-roles (merged) |
-| E3 | Worktree script: create/list/remove a worktree per task | | todo | |
+| E3 | Worktree script: create/list/remove a worktree per task | lead | doing | task/E3-worktree-script |
 | E4 | `make check` gate: ruff + pytest + evals, with a summary output | | todo | |
 | E5 | Eval harness skeleton (`evals/`) with fakes for STT/LLM/TTS | | todo | |
 | E6 | Overnight run script (headless) + morning report in `reports/` | | todo | |
@@ -53,3 +53,16 @@ Written by the planner (or lead) before a task starts. Reviewers check against t
 - Role rules do not contradict `CLAUDE.md`.
 - `CLAUDE.md` lists the roles and the per-task flow; ADR 0003 records why.
 - A test fails `make check` if a role file is missing or gains a forbidden tool.
+
+### E3 — Task worktree script
+- `scripts/task.py start <ID>` creates branch `task/<ID>-<slug>` from `main` and worktree
+  `../redwater-wt/<ID>`, installs deps there, and claims the row on the board (owner, `doing`, branch).
+- Refuses unknown task IDs, tasks already `doing`/`review`/`done`, and an existing worktree.
+- `scripts/task.py list` shows each task worktree with its branch and board status.
+- `scripts/task.py review <ID>` sets the row to `review` (usable from inside the task worktree).
+- `scripts/task.py merge <ID>` (lead only) merges only if `docs/reviews/<ID>.md` on the branch ends
+  in an APPROVE verdict and `make check` passes; then marks `done`, removes worktree and branch.
+- Board edits happen only on `main` (commit touches `docs/tasks.md` only), so parallel task branches
+  never conflict on the board. `docs/worklog.md` uses git's union merge so parallel appends don't conflict.
+- Tests run the script against a temporary git repo; `make check` passes.
+
