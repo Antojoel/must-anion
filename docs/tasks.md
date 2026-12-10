@@ -14,7 +14,7 @@ Every task needs acceptance criteria in the **Acceptance criteria** section at t
 | E3 | Worktree script: create/list/remove a worktree per task | lead | done | task/E3-worktree-script (merged) |
 | E4 | `make check` gate: ruff + pytest + evals, with a summary output | lead | done | task/E4-check-summary (merged) |
 | E5 | Eval harness skeleton (`evals/`) with fakes for STT/LLM/TTS | lead | done | task/E5-eval-harness (merged) |
-| E6 | Overnight run script (headless) + morning report in `reports/` | | todo | |
+| E6 | Overnight run script (headless) + morning report in `reports/` | builder | doing | task/E6-overnight-run-script |
 | E7 | One-page setup diagram | | todo | |
 | E8 | README handoff: clone → running in ≤3 commands | | todo | |
 | E9 | Path-guard hook: enforce each role's allowed paths (found in E2); add "Files you may change" to builder.md (review E2 #8) | | todo | |
