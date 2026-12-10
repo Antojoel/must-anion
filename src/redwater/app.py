@@ -53,6 +53,7 @@ HELP = """Commands (type and press Enter):
   /u [id]       undo the latest done action (or #id)
   /s            status: actions and metrics
   /m            meeting summary (or say "Red Water, summarise the meeting")
+  /x            stop Red Water talking now (Stop button, key S in the page)
   /q            quit (prints the session summary)"""
 
 
@@ -125,6 +126,8 @@ def parse_command(line: str, speaker: str = "you") -> Event | str | None:
             return Reject(action_id)
         case "u" | "undo":
             return Undo(action_id)
+        case "x" | "stop":  # stop talking now: the same path as a person talking over it
+            return SpeechStarted("stop button")
         case "b" | "button":
             return ButtonPressed()
         case "q" | "quit" | "exit":

@@ -136,6 +136,7 @@
       <button type="button" class="btn-ask" id="ask" title="Your next line goes to Red Water">Ask Red Water</button>
       <input id="say" placeholder="Type to the meeting…  (start with “Red Water, …” to call it)" aria-label="Say something to the meeting">
       <button type="submit" class="btn-send">Send</button>
+      <button type="button" class="btn-summary" id="stop" title="Stop Red Water talking now (key: S)">■ Stop</button>
       <button type="button" class="btn-summary" id="summarise" title="Red Water summarises the meeting (key: M)">Summary</button>
     </form>
   </section>
@@ -168,7 +169,7 @@
       </div>
       <p class="hint" id="m-last"></p>
     </div>
-    <p class="hint">Keys (when not typing): <kbd>A</kbd> approve · <kbd>R</kbd> reject · <kbd>U</kbd> undo · <kbd>/</kbd> type</p>
+    <p class="hint">Keys (when not typing): <kbd>A</kbd> approve · <kbd>R</kbd> reject · <kbd>U</kbd> undo · <kbd>S</kbd> stop · <kbd>M</kbd> summary · <kbd>/</kbd> type</p>
   </aside>
 </main>
 <div class="toast" id="toast" role="status"></div>
@@ -218,6 +219,7 @@ function renderSummary(md) {
   $("summarybox").hidden = false;
 }
 $("summarise").onclick = () => send({ cmd: "summary" });
+$("stop").onclick = () => send({ cmd: "stop" });
 
 function toast(text) {
   const el = $("toast"); el.textContent = text; el.classList.add("show");
@@ -371,6 +373,7 @@ document.addEventListener("keydown", (e) => {
   else if (k === "r") send({ cmd: "reject" });
   else if (k === "u") send({ cmd: "undo" });
   else if (k === "m") send({ cmd: "summary" });
+  else if (k === "s") send({ cmd: "stop" });
   else if (k === "/") { e.preventDefault(); $("say").focus(); }
 });
 

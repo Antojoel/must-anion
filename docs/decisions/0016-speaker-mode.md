@@ -29,9 +29,16 @@ as a person talking (echo median 0.04, max 0.16; quiet room 0.005; playback medi
   "bcm2835 Headphones" and USB speakers "USB Audio Device", so on a Pi with a loudspeaker pass
   `--speaker-mode on` (or `REDWATER_SPEAKER_MODE=on`).
 
+- **Stop button** (page, key S, `/x`): stops Red Water at once through the same path as a
+  person talking over it. On laptop speakers this is the reliable way to interrupt.
+
 ## Consequences
 - Live (lead, laptop speakers): replies finish without self-interruption, the own "Done." is not
   heard, and "Wait what?" at normal voice stopped it.
 - A person must talk clearly over Red Water (roughly 3x its echo). With headphones nothing
-  changes. Real acoustic echo cancellation (playback as reference, e.g. speexdsp/WebRTC APM)
-  would remove the trade-off; follow-up if needed.
+  changes.
+- **Measured limit (lead's calibration recording):** on MacBook speakers a normal "Wait" is as
+  loud in the mic as Red Water's echo at that moment (0.15-0.17 vs 0.13-0.16). Loudness cannot
+  separate them; SpeexDSP echo cancellation (via ctypes) removed only ~25% of the echo, and a
+  band-energy double-talk detector caught 1 of 3 "Wait"s with false starts. Next: P20, the OS
+  echo canceller (macOS voice processing, as FaceTime uses), as an optional backend.

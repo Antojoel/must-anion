@@ -258,3 +258,18 @@ def test_a_short_barge_in_is_not_mistaken_for_close_words(word) -> None:
     g.note_said("I can take notes, recall what was said, and stopped it.")
     g.note_playback(playback(0.3))
     assert not g.is_own_voice(word)
+
+
+def test_stop_button_stops_red_water_like_a_person_talking() -> None:
+    from redwater.app import parse_command
+    from redwater.web import command_to_event
+
+    assert parse_command("/x") == SpeechStarted("stop button")
+    assert command_to_event({"cmd": "stop"}) == SpeechStarted("stop button")
+    clock = FakeClock()
+    tts = FakeTTS(clock)
+    app = App(FakeLLM(clock), tts, show=lambda line: None)
+    app.step(Heard("you", "Red Water, tell me about the plan."))
+    assert tts.speaking
+    app.submit(command_to_event({"cmd": "stop"}))
+    assert not tts.speaking and app.assistant.metrics.interruptions == 1
