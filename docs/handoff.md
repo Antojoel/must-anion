@@ -2,7 +2,16 @@
 
 _Update at the end of every work session (human or agent). Newest state on top._
 
-## Current state — 2026-12-10, after E12 (merged)
+## Current state — 2026-12-10, after P1, P3, P5 (merged)
+
+- **P1 ears:** mic → Silero VAD → faster-whisper `small.en` (Apple GPU on Mac, CPU on Pi) → core events.
+  `make asr` ranks STT engines on private voice clips; live log in `reports/asr-live.jsonl` (ADR 0007).
+- **P3 voice:** Piper TTS, sentence streaming, stop within ~100 ms.
+- **P5 brain:** Gemini `gemini-3.5-flash-lite`, Secretary / PM-PO router; code writes pre-approval
+  speech (ADR 0008). Follow-ups in P11.
+- Built in parallel: P3/P5 by builder agents in the background, P1 by the lead.
+
+## Earlier — after E12 (merged)
 
 - Every agent run goes through `scripts/agent.py run <role> <ID> "<prompt>"`: full trace +
   transcript in `docs/agent-runs/<ID>/`, committed on `main`. `docs/reviews/INDEX.md` shows every
