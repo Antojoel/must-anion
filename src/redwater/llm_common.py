@@ -127,9 +127,20 @@ def _prompt(request: str, transcript: list[str]) -> str:
     )
 
 
+def _load_json(text: str) -> Any:
+    """JSON, also when a model without constrained output wraps it in a code fence or text."""
+    try:
+        return json.loads(text)
+    except json.JSONDecodeError:
+        start, end = text.find("{"), text.rfind("}")
+        if start == -1 or end <= start:
+            raise
+        return json.loads(text[start : end + 1])
+
+
 def _parse(text: str | None, request: str, persona: Persona) -> Reply:
     """Turn the model's JSON into a Reply; raise ValueError if it is unusable."""
-    data = json.loads(text or "")
+    data = _load_json(text or "")
     if not isinstance(data, dict):
         raise ValueError("model output is not a JSON object")
     spoken, title = data.get("spoken"), data.get("task_title") or ""

@@ -313,3 +313,45 @@ def test_a_task_proposed_by_the_fallback_still_needs_approval():
     assert tool.tasks == {} and len(assistant.actions) == 1
     assistant.handle(Approve())
     assert list(tool.tasks.values()) == ["Book it"]
+
+
+class NoSchemaHTTP(FakeHTTP):
+    """Like Ollama 0.40 with qwen3.5: a 'format' schema gets HTTP 501."""
+
+    def __call__(self, request, timeout):
+        import urllib.error
+
+        body = json.loads(request.data) if request.data else None
+        if body and "format" in body:
+            self.requests.append({"body": body})
+            raise urllib.error.HTTPError(
+                request.full_url,
+                501,
+                "x",
+                {},
+                io.BytesIO(b'{"error":"structured output is unavailable"}'),
+            )
+        return super().__call__(request, timeout)
+
+
+def test_model_without_structured_output_falls_back_to_prompted_json():
+    http = NoSchemaHTTP(content='```json\n{"spoken": "Sure.", "task_title": "Book the room"}\n```')
+    llm = local(http)
+    reply = llm.respond("add a task to book the room", [])
+    assert reply.action is not None and reply.action.args["title"] == "Book the room"
+    assert llm.calls[-1].ok
+    assert "format" not in http.requests[-1]["body"]
+    assert "exactly one JSON object" in http.requests[-1]["body"]["messages"][0]["content"]
+    # remembered: the next call goes straight to prompted JSON
+    llm.respond("when do we meet?", [])
+    assert "format" not in http.requests[-1]["body"]
+    assert sum(1 for r in http.requests if "format" in (r["body"] or {})) == 1
+
+
+def test_json_wrapped_in_text_is_parsed():
+    from redwater.llm_common import _load_json
+
+    assert _load_json('Here you go: {"spoken": "Hi.", "task_title": ""} hope that helps') == {
+        "spoken": "Hi.",
+        "task_title": "",
+    }

@@ -31,3 +31,15 @@ Gemini was seen to be busy (503) live, and sends the meeting transcript off the 
   key to stay fully local.
 - Some Ollama builds reject structured output (seen: MLX `gemma4:12b`, HTTP 501). Such a model
   fails every request; `make llm` shows it, so do not pick it.
+
+## Measured (2026-12-10 16:55 IST, `make llm`, M2 Pro, 12 Red Water requests)
+
+| Model | Correct | p50 | Max |
+|---|---|---|---|
+| **`qwen3.5:2b` (local, default)** | 10/12 | **628 ms** | 939 ms |
+| `qwen2.5:7b` (local) | 10/12 | 1142 ms | 3179 ms |
+| Gemini `gemini-3.5-flash-lite` (earlier run) | 10/12 | 1009 ms | 5177 ms, plus 503 "high demand" errors |
+
+`qwen3.5:2b` refuses schema-constrained output on Ollama 0.40 (HTTP 501). The adapter then asks
+for JSON in the prompt and parses leniently (code fences, surrounding text), remembering the
+model. The speech guard and parser are the same either way, so invariant 3 does not depend on it.

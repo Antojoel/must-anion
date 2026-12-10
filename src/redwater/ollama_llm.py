@@ -66,6 +66,11 @@ def base_url(host: str | None) -> str:
     return f"http://{netloc}{parts.path}"
 
 
+JSON_ONLY = (
+    '\nOutput exactly one JSON object and nothing else: {"spoken": "...", "task_title": ""}.'
+)
+
+
 class OllamaLLM:
     def __init__(
         self,
@@ -87,6 +92,9 @@ class OllamaLLM:
         self._open = opener or _DIRECT
         self.calls: list[CallRecord] = []
         self.last_raw: str | None = None  # the model's last output, for `make llm`
+        # Models whose Ollama build refuses schema-constrained output (HTTP 501, seen with
+        # qwen3.5 on Ollama 0.40): asked for JSON in the prompt instead, and parsed leniently.
+        self.unconstrained: set[str] = set()
 
     @classmethod
     def from_env(cls, model: str | None = None, **kwargs: Any) -> OllamaLLM:
@@ -105,26 +113,31 @@ class OllamaLLM:
         persona = route(request)
         model = self.deep_model if persona.deep else self.fast_model
         timeout_s = self.deep_timeout_s if persona.deep else self.fast_timeout_s
-        payload = {
-            "model": model,
-            "messages": [
-                {"role": "system", "content": persona.system_prompt},
-                {"role": "user", "content": _prompt(request, transcript)},
-            ],
-            "stream": False,
-            "format": RESPONSE_SCHEMA,
-            "think": False,
-            "keep_alive": KEEP_ALIVE,
-            "options": {"temperature": TEMPERATURE},
-        }
         started = self.clock.now_ms()
         ok = False
         self.last_raw = None
         try:
             # The socket timeout is per read, so the total deadline is enforced separately.
-            data = call_with_deadline(
-                lambda: self._http("/api/chat", payload, timeout_s), timeout_s, "ollama-call"
-            )
+            def chat() -> Any:
+                try:
+                    return self._http(
+                        "/api/chat", self._payload(model, persona, request, transcript), timeout_s
+                    )
+                except RuntimeError as exc:
+                    if (
+                        "structured output is unavailable" not in str(exc)
+                        or model in self.unconstrained
+                    ):
+                        raise
+                    log.warning(
+                        "%s refuses structured output; asking for JSON in the prompt", model
+                    )
+                    self.unconstrained.add(model)
+                    return self._http(
+                        "/api/chat", self._payload(model, persona, request, transcript), timeout_s
+                    )
+
+            data = call_with_deadline(chat, timeout_s, "ollama-call")
             self.last_raw = data["message"]["content"]
             reply = _parse(self.last_raw, request, persona)
             ok = True
@@ -136,6 +149,27 @@ class OllamaLLM:
             reply = Reply(ERROR_TEXT, persona=persona.name)
         self.calls.append(CallRecord(persona.name, model, self.clock.now_ms() - started, ok))
         return reply
+
+    def _payload(
+        self, model: str, persona: Any, request: str, transcript: list[str]
+    ) -> dict[str, Any]:
+        system = persona.system_prompt
+        payload: dict[str, Any] = {
+            "model": model,
+            "messages": [
+                {"role": "system", "content": system},
+                {"role": "user", "content": _prompt(request, transcript)},
+            ],
+            "stream": False,
+            "think": False,
+            "keep_alive": KEEP_ALIVE,
+            "options": {"temperature": TEMPERATURE},
+        }
+        if model in self.unconstrained:
+            payload["messages"][0]["content"] = system + JSON_ONLY
+        else:
+            payload["format"] = RESPONSE_SCHEMA
+        return payload
 
     def unavailable_reason(self) -> str | None:
         """None if the server answers and every model is pulled, else why not."""
