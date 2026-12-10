@@ -61,6 +61,7 @@ Run a role with `scripts/agent.py run <role> <ID> "<prompt>"` so the run is reco
 make setup    # install deps (uv)
 make check    # lint + format + tests + evals — THE gate. Must pass before any handoff.
               # Summary in reports/check-latest.md; agents read reports/check-latest.json.
+              # Each step times out after REDWATER_CHECK_TIMEOUT seconds (default 300) -> FAIL.
 make test     # tests only
 make run      # run Red Water live: mic + voice + model, opens the web page (use headphones)
               # uv run python -m redwater --text --mute   -> type the meeting, replies on screen

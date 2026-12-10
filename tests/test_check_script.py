@@ -7,6 +7,8 @@ import json
 import sys
 from pathlib import Path
 
+import pytest
+
 SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "check.py"
 spec = importlib.util.spec_from_file_location("check", SCRIPT)
 check = importlib.util.module_from_spec(spec)
@@ -87,3 +89,107 @@ def test_main_exit_code_follows_result(tmp_path: Path, monkeypatch) -> None:
         check, "default_steps", lambda: [check.Step("x", [PY, "-c", "raise SystemExit(3)"])]
     )
     assert check.main() == 1
+
+
+# ---- E11: hardening before the overnight run (review E4 #1-4) ----
+
+
+def test_hanging_step_fails_with_timeout_and_later_steps_still_run(tmp_path: Path) -> None:
+    hang = check.Step("hang", [sys.executable, "-c", "import time; time.sleep(30)"])
+    ok = check.Step("ok", [sys.executable, "-c", "pass"])
+    passed, out = check.run_check([hang, ok], tmp_path, tmp_path / "r", timeout_s=1)
+    steps = {s["name"]: s for s in out["report"]["steps"]}
+    assert not passed
+    assert not steps["hang"]["passed"] and "TIMED OUT" in steps["hang"]["output_tail"]
+    assert steps["hang"]["duration_s"] < 10
+    assert steps["ok"]["passed"]
+
+
+def test_missing_executable_is_a_failed_step_not_a_crash(tmp_path: Path) -> None:
+    gone = check.Step("gone", ["/no/such/program-xyz"])
+    passed, out = check.run_check([gone], tmp_path, tmp_path / "r")
+    assert not passed and "could not run step" in out["report"]["steps"][0]["output_tail"]
+    assert (tmp_path / "r" / "check-latest.json").exists()
+
+
+def test_old_report_is_removed_before_a_run(tmp_path: Path, monkeypatch) -> None:
+    report_dir = tmp_path / "r"
+    report_dir.mkdir()
+    (report_dir / "check-latest.json").write_text('{"passed": true}')
+
+    def crash(step, cwd, timeout_s=None):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(check, "run_step", crash)
+    with pytest.raises(KeyboardInterrupt):
+        check.run_check([check.Step("x", ["true"])], tmp_path, report_dir)
+    assert not (report_dir / "check-latest.json").exists()  # no stale PASS left behind
+
+
+def test_failure_ids_are_pasteable_pytest_node_ids() -> None:
+    assert check._node_id("tests.test_app", "test_x[a-b]") == "tests/test_app.py::test_x[a-b]"
+    assert check._node_id("tests.test_web.TestUI", "test_y") == "tests/test_web.py::TestUI::test_y"
+
+
+def test_timeout_from_environment(monkeypatch) -> None:
+    monkeypatch.setenv("REDWATER_CHECK_TIMEOUT", "42")
+    assert check.step_timeout() == 42
+    for bad in ("soon", "0", "-5"):
+        monkeypatch.setenv("REDWATER_CHECK_TIMEOUT", bad)
+        assert check.step_timeout() == check.DEFAULT_STEP_TIMEOUT_S
+
+
+def test_import_error_gives_a_pasteable_file_id(tmp_path: Path) -> None:
+    folder = tmp_path / "t"
+    folder.mkdir()
+    (folder / "test_bad.py").write_text("import nosuchmod_xyz\n\ndef test_x():\n    pass\n")
+    step = pytest_step("tests", folder.relative_to(tmp_path))
+    _, out = check.run_check([step], tmp_path, tmp_path / "r")
+    assert out["report"]["steps"][0]["failures"] == ["t/test_bad.py"]
+
+
+def test_timeout_kills_the_whole_process_group(tmp_path: Path) -> None:
+    marker = tmp_path / "child.pid"
+    script = (
+        "import subprocess, sys, time; "
+        "c = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)']); "
+        f"open({str(marker)!r}, 'w').write(str(c.pid)); time.sleep(60)"
+    )
+    result = check.run_step(check.Step("spawn", [sys.executable, "-c", script]), tmp_path, 2)
+    assert not result.passed
+    child = int(marker.read_text())
+    import os
+    import time
+
+    deadline = time.monotonic() + 5
+    while time.monotonic() < deadline:
+        try:
+            os.kill(child, 0)
+        except ProcessLookupError:
+            break
+        time.sleep(0.05)
+    else:
+        pytest.fail("grandchild still running after the step timed out")
+
+
+def test_unreadable_junit_is_a_failure(tmp_path: Path, monkeypatch) -> None:
+    def broken(path):
+        raise check.ET.ParseError("bad xml")
+
+    monkeypatch.setattr(check, "parse_junit", broken)
+    step = check.Step("t", [sys.executable, "-c", "pass"], junit=True)
+    result = check.run_step(step, tmp_path, 30)
+    assert not result.passed and "unreadable JUnit" in result.output_tail
+
+
+def test_dirty_counts_untracked_files(tmp_path: Path) -> None:
+    import subprocess
+
+    env = ["-c", "user.name=t", "-c", "user.email=t@example.com"]
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+    (tmp_path / "a.txt").write_text("a")
+    subprocess.run(["git", "add", "."], cwd=tmp_path, check=True)
+    subprocess.run(["git", *env, "commit", "-qm", "a"], cwd=tmp_path, check=True)
+    assert check.git_info(tmp_path)["dirty"] is False
+    (tmp_path / "new.txt").write_text("b")
+    assert check.git_info(tmp_path)["dirty"] is True
