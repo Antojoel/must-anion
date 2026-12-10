@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Manual check for P1: print speech events from the Mac's microphone. Ctrl-C to stop.
 
-uv run python scripts/listen.py            # uses REDWATER_STT_MODEL (default: base)
+uv run python scripts/listen.py            # uses REDWATER_STT_MODEL (default: small.en)
 uv run python scripts/listen.py --seconds 20
 """
 

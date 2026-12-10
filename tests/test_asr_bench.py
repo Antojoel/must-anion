@@ -117,3 +117,45 @@ def test_default_model_and_device(monkeypatch) -> None:
     monkeypatch.delenv("REDWATER_STT_DEVICE")
     monkeypatch.setattr("sys.platform", "linux")
     assert default_device() == "cpu"  # Raspberry Pi / Linux
+
+
+def test_recording_never_overwrites_earlier_clips(tmp_path: Path) -> None:
+    from redwater.audio_in import RecordingTranscriber
+
+    folder = tmp_path / "clips"
+    make_clips(folder, 2, ["one", "two"])
+    before = (folder / "utt-01.wav").read_bytes()
+
+    rec = RecordingTranscriber(Scripted(["x"]), folder)
+    rec.transcribe(np.ones(1600, dtype=np.float32) * 0.5)
+
+    assert (folder / "utt-01.wav").read_bytes() == before
+    assert sorted(p.name for p in folder.glob("utt-*.wav")) == [
+        "utt-01.wav",
+        "utt-02.wav",
+        "utt-03.wav",
+    ]
+
+
+def test_gpu_failure_falls_back_to_cpu(monkeypatch) -> None:
+    import faster_whisper
+
+    made = []
+
+    class FakeModel:
+        def __init__(self, size, device, compute_type):
+            if device != "cpu":
+                raise ValueError("unsupported device")
+            made.append(device)
+
+    monkeypatch.setattr(faster_whisper, "WhisperModel", FakeModel)
+    tr = WhisperTranscriber("small.en", device="mps")
+    tr.load()
+    assert made == ["cpu"] and tr.device == "cpu" and tr.name == "whisper:small.en:cpu"
+
+
+def test_default_device_on_apple_silicon(monkeypatch) -> None:
+    monkeypatch.delenv("REDWATER_STT_DEVICE", raising=False)
+    monkeypatch.setattr("sys.platform", "darwin")
+    monkeypatch.setattr("platform.machine", lambda: "arm64")
+    assert default_device() == "mps"

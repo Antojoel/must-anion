@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import os
 import queue
+import re
 import threading
 import time
 from collections import deque
@@ -111,6 +112,11 @@ class WhisperTranscriber:
             if self.device == "cpu":
                 raise
             # GPU backend unavailable (e.g. older CTranslate2): fall back to CPU, keep running.
+            import logging
+
+            logging.getLogger(__name__).warning(
+                "STT device %r unavailable; falling back to cpu", self.device
+            )
             self.device = "cpu"
             self.name = f"whisper:{self.model_size}:cpu" + ("+hot" if self.hotwords else "")
             self._model = WhisperModel(self.model_size, device="cpu", compute_type="int8")
@@ -138,7 +144,14 @@ class RecordingTranscriber:
         self.inner = inner
         self.folder = Path(folder)
         self.folder.mkdir(parents=True, exist_ok=True)
-        self.count = 0
+        # Continue after the last saved clip: never overwrite earlier recordings (expected.txt
+        # lines refer to clips by order).
+        numbers = [
+            int(m.group(1))
+            for p in self.folder.glob("utt-*.wav")
+            if (m := re.fullmatch(r"utt-(\d+)\.wav", p.name))
+        ]
+        self.count = max(numbers, default=0)
 
     def transcribe(self, audio: np.ndarray) -> str:
         self.count += 1

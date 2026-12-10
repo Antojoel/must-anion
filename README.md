@@ -9,7 +9,12 @@ An AI meeting speaker that **speaks only when called**, **stops when interrupted
 make setup   # install deps with uv
 make check   # lint + tests + evals
 make run     # run the app
+make asr     # rank speech-to-text models on your saved voice clips
 ```
+
+Mic check: `uv run python scripts/listen.py` (add `--save private/stt-clips` to record clips for
+`make asr`; put one reference line per clip in `private/stt-clips/expected.txt`). Clips stay in
+`private/`, which git ignores.
 
 Requires [uv](https://docs.astral.sh/uv/). Copy `.env.example` to `.env` and add your API key.
 
