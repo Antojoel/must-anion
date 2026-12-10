@@ -25,7 +25,7 @@ from pathlib import Path
 
 BOARD = "docs/tasks.md"
 MAIN = "main"
-VERDICT_RE = re.compile(r"verdict:\W*(APPROVE|CHANGES)", re.IGNORECASE)
+VERDICT_RE = re.compile(r"^- \*\*Verdict:\*\* (APPROVE|CHANGES)[ \t]*$", re.MULTILINE)
 
 
 class TaskError(Exception):
@@ -64,6 +64,16 @@ def worktrees(root: Path) -> list[tuple[Path, str]]:
 def wt_root(root: Path) -> Path:
     override = os.environ.get("REDWATER_WT_ROOT")
     return Path(override) if override else root.parent / "redwater-wt"
+
+
+def env_flag(name: str) -> bool:
+    return os.environ.get(name, "").strip().lower() in ("1", "true", "yes")
+
+
+def run_check(cwd: Path) -> bool:
+    check = shlex.split(os.environ.get("REDWATER_CHECK_CMD", "make check"))
+    print(f"Running {' '.join(check)} in {cwd} ...")
+    return subprocess.run(check, cwd=cwd).returncode == 0
 
 
 def branch_exists(root: Path, branch: str) -> bool:
@@ -142,19 +152,26 @@ def cmd_start(args: argparse.Namespace) -> None:
     if branch_exists(root, branch):
         raise TaskError(f"Branch already exists: {branch}")
 
-    update_row(
-        root,
-        task_id,
-        f"board: claim {task_id}",
-        owner=args.owner,
-        status="doing",
-        branch=branch,
-    )
     path.parent.mkdir(parents=True, exist_ok=True)
     git("worktree", "add", "-q", str(path), "-b", branch, MAIN, cwd=root)
+    try:
+        update_row(
+            root,
+            task_id,
+            f"board: claim {task_id}",
+            owner=args.owner,
+            status="doing",
+            branch=branch,
+        )
+    except TaskError:
+        # Roll back so a failed claim never leaves an orphan worktree or branch.
+        subprocess.run(["git", "worktree", "remove", "--force", str(path)], cwd=root)
+        subprocess.run(["git", "branch", "-D", "-q", branch], cwd=root)
+        raise
 
-    if not (args.no_sync or os.environ.get("REDWATER_NO_SYNC")):
-        subprocess.run(["uv", "sync", "-q"], cwd=path, check=False)
+    if not (args.no_sync or env_flag("REDWATER_NO_SYNC")):
+        if subprocess.run(["uv", "sync", "-q"], cwd=path).returncode != 0:
+            print(f"⚠️  uv sync failed in {path}; run it there before building.", file=sys.stderr)
 
     print(f"✅ {task_id} started on {branch}")
     print(f"   worktree: {path}")
@@ -219,25 +236,30 @@ def cmd_merge(args: argparse.Namespace) -> None:
     verdict = last_verdict(root, branch, task_id)
     if verdict != "APPROVE":
         raise TaskError(
-            f"No APPROVE verdict for {task_id} (found: {verdict or 'no review'}). "
+            f"No APPROVE verdict for {task_id} (found: {verdict or 'none'}). "
             f"The reviewer must commit docs/reviews/{task_id}.md on {branch}."
         )
 
-    if path is not None:
-        if git("status", "--porcelain", cwd=path):
-            raise TaskError(f"Worktree {path} has uncommitted changes. Commit them first.")
-        check = shlex.split(os.environ.get("REDWATER_CHECK_CMD", "make check"))
-        print(f"Running {' '.join(check)} in {path} ...")
-        if subprocess.run(check, cwd=path).returncode != 0:
-            raise TaskError("make check failed on the task branch. Not merging.")
+    review_path = f"docs/reviews/{task_id}.md"
+    reviewed_at = git("log", "-1", "--format=%H", branch, "--", review_path, cwd=root)
+    if git("show", "--name-only", "--format=", reviewed_at, cwd=root).split() != [review_path]:
+        raise TaskError(f"The review commit for {task_id} must contain only {review_path}.")
+    if git("diff", "--name-only", reviewed_at, branch, cwd=root):
+        raise TaskError(
+            f"{branch} has commits after the review of {task_id}. Re-review them first."
+        )
+
+    if path is not None and git("status", "--porcelain", cwd=path):
+        raise TaskError(f"Worktree {path} has uncommitted changes. Commit them first.")
 
     if git("status", "--porcelain", "--untracked-files=no", cwd=root):
         raise TaskError(f"The main checkout ({root}) has uncommitted changes. Commit them first.")
     if git("branch", "--show-current", cwd=root) != MAIN:
         raise TaskError(f"The main checkout must be on '{MAIN}'.")
 
+    # Merge without committing, check the merged result, then commit or abort.
     merged = subprocess.run(
-        ["git", "merge", "--no-ff", "-q", "-m", f"merge {task_id}: {row[1]}", branch],
+        ["git", "merge", "--no-ff", "--no-commit", "-q", branch],
         cwd=root,
         capture_output=True,
         text=True,
@@ -245,6 +267,12 @@ def cmd_merge(args: argparse.Namespace) -> None:
     if merged.returncode != 0:
         subprocess.run(["git", "merge", "--abort"], cwd=root, capture_output=True)
         raise TaskError(f"Merge conflict; merge aborted. Rebase {branch} on main and retry.")
+    if not env_flag("REDWATER_NO_SYNC"):
+        subprocess.run(["uv", "sync", "-q"], cwd=root)
+    if not run_check(root):
+        subprocess.run(["git", "merge", "--abort"], cwd=root, capture_output=True)
+        raise TaskError("make check failed on the merged result. Merge aborted; main unchanged.")
+    git("commit", "-q", "-m", f"merge {task_id}: {row[1]}", cwd=root)
 
     update_row(root, task_id, f"board: {task_id} done", status="done", branch=f"{branch} (merged)")
     if path is not None:

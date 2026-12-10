@@ -23,5 +23,9 @@ One file per reviewed task: `docs/reviews/<task-id>.md`, written by the **review
 - Asks before acting: not affected | covered by <test> | RISK
 ```
 
+The reviewer commits the file on the task branch. `scripts/task.py merge` reads the **last**
+line that is exactly `- **Verdict:** APPROVE` or `- **Verdict:** CHANGES`, and refuses to merge
+if any commit came after the review.
+
 If the verdict is CHANGES, the builder fixes the findings and the reviewer writes a new
-section `## Re-review` in the same file.
+section `## Re-review` (with its own Verdict line) in the same file.

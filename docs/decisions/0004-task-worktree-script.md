@@ -14,9 +14,12 @@ lines as a conflict). Merging also needs a consistent gate: reviewer approval pl
 - **The board lives on `main` only.** The script edits a row and commits just `docs/tasks.md` on
   `main`; task branches never touch it. Works from any worktree (it finds the main checkout).
 - **Worklog uses git's built-in `union` merge** (`.gitattributes`), so parallel appends keep all lines.
-- **`merge` is the gate:** requires the last verdict in `docs/reviews/<ID>.md` on the branch to be
-  APPROVE, a clean worktree and a passing `make check`; uses `--no-ff` so each task is one merge
-  commit; then marks `done` and removes the worktree and branch.
+- **`merge` is the gate:** requires the last `- **Verdict:**` header line in `docs/reviews/<ID>.md`
+  on the branch to be APPROVE, **no commits after the review commit** (approval is tied to what was
+  reviewed), and a clean worktree. It merges with `--no-ff --no-commit`, runs `make check` on the
+  **merged result** in the main checkout, and commits only if it passes (otherwise aborts; `main`
+  unchanged). Then it marks `done` and removes the worktree and branch.
+- The **reviewer commits its own review file**; it is the only commit it makes.
 
 ## Alternatives considered
 - Bash script — harder to test and to edit Markdown tables safely.
@@ -27,4 +30,7 @@ lines as a conflict). Merging also needs a consistent gate: reviewer approval pl
 ## Consequences
 - Parallel tasks merge cleanly (covered by `tests/test_task_script.py::test_parallel_tasks_merge_without_conflicts`).
 - `main` gets small "board:" commits; history shows exactly when each task moved.
-- Builders need permission to run `scripts/task.py review` in headless runs.
+- Builders need permission to run `scripts/task.py review`, and reviewers to commit their review
+  file, in headless runs.
+- Limits: the verdict is trusted text — anyone who can commit to the branch could write APPROVE.
+  Fine for a one-person team with agents; a signed or CI-produced review would be needed beyond that.

@@ -103,7 +103,9 @@ def test_start_refuses_when_board_has_uncommitted_changes(repo) -> None:
     r = task(root, env, "start", "E3")
     assert r.returncode == 1
     assert "uncommitted" in r.stderr
+    # Rolled back: no orphan worktree or branch, board row unchanged.
     assert not (Path(env["REDWATER_WT_ROOT"]) / "E3").exists()
+    assert sh("git", "branch", "--list", "task/*", cwd=root).stdout.strip() == ""
 
 
 def test_list_and_review_from_inside_worktree(repo) -> None:
@@ -126,7 +128,7 @@ def test_merge_requires_approve_and_passing_check(repo) -> None:
     task(root, env, "review", "E3")
 
     r = task(root, env, "merge", "E3")
-    assert r.returncode == 1 and "no review" in r.stderr
+    assert r.returncode == 1 and "found: none" in r.stderr
 
     commit_review(wt, env, "E3", "- **Verdict:** CHANGES\n")
     r = task(root, env, "merge", "E3")
@@ -156,6 +158,7 @@ def test_parallel_tasks_merge_without_conflicts(repo) -> None:
     for task_id, wt in wts.items():
         with (wt / "docs" / "worklog.md").open("a") as f:
             f.write(f"| today | {task_id} done |\n")
+        sh("git", "commit", "-qam", "worklog", cwd=wt, env=env)
         commit_review(wt, env, task_id, "- **Verdict:** APPROVE\n")
         task(root, env, "review", task_id)
 
@@ -166,3 +169,89 @@ def test_parallel_tasks_merge_without_conflicts(repo) -> None:
     worklog = (root / "docs" / "worklog.md").read_text()
     assert "E3 done" in worklog and "E4 done" in worklog
     assert row(root, "E3")[3] == row(root, "E4")[3] == "done"
+
+
+@pytest.mark.parametrize("status", ["doing", "review"])
+def test_start_refuses_tasks_in_progress(repo, status: str) -> None:
+    root, env = repo
+    board = root / "docs" / "tasks.md"
+    board.write_text(
+        board.read_text().replace(
+            "| E3 | Worktree script: create/list | | todo |",
+            f"| E3 | Worktree script: create/list | x | {status} |",
+        )
+    )
+    sh("git", "commit", "-qam", "set status", cwd=root, env=env)
+    r = task(root, env, "start", "E3")
+    assert r.returncode == 1 and f"'{status}'" in r.stderr
+
+
+def test_start_refuses_existing_worktree_or_branch(repo) -> None:
+    root, env = repo
+    (Path(env["REDWATER_WT_ROOT"]) / "E3").mkdir(parents=True)
+    r = task(root, env, "start", "E3")
+    assert r.returncode == 1 and "already exists" in r.stderr
+
+    sh("git", "branch", "task/E4-make-check-gate", cwd=root, env=env)
+    r = task(root, env, "start", "E4")
+    assert r.returncode == 1 and "Branch already exists" in r.stderr
+    assert row(root, "E4")[3] == "todo"
+
+
+@pytest.mark.parametrize(
+    "review",
+    [
+        "- **Verdict:** APPROVE | CHANGES\n",  # unfilled template
+        "- **Verdict:** CHANGES\n\nI would approve after fixes. Verdict: APPROVE soon.\n",
+    ],
+)
+def test_merge_ignores_anything_but_a_real_approve_header(repo, review: str) -> None:
+    root, env = repo
+    task(root, env, "start", "E3")
+    wt = Path(env["REDWATER_WT_ROOT"]) / "E3"
+    task(root, env, "review", "E3")
+    commit_review(wt, env, "E3", review)
+    r = task(root, env, "merge", "E3")
+    assert r.returncode == 1 and "No APPROVE verdict" in r.stderr
+
+
+def test_merge_refuses_commits_after_the_review(repo) -> None:
+    root, env = repo
+    task(root, env, "start", "E3")
+    wt = Path(env["REDWATER_WT_ROOT"]) / "E3"
+    task(root, env, "review", "E3")
+    commit_review(wt, env, "E3", "- **Verdict:** APPROVE\n")
+    (wt / "sneaky.py").write_text("x = 1\n")
+    sh("git", "add", "-A", cwd=wt, env=env)
+    sh("git", "commit", "-q", "-m", "after review", cwd=wt, env=env)
+    r = task(root, env, "merge", "E3")
+    assert r.returncode == 1 and "after the review" in r.stderr
+
+
+def test_failed_check_leaves_main_unchanged_even_without_worktree(repo) -> None:
+    root, env = repo
+    task(root, env, "start", "E3")
+    wt = Path(env["REDWATER_WT_ROOT"]) / "E3"
+    task(root, env, "review", "E3")
+    commit_review(wt, env, "E3", "- **Verdict:** APPROVE\n")
+    sh(
+        "git", "worktree", "remove", str(wt), cwd=root, env=env
+    )  # worktree gone: check must still run
+
+    head = sh("git", "rev-parse", "HEAD", cwd=root).stdout
+    r = task(root, {**env, "REDWATER_CHECK_CMD": "false"}, "merge", "E3")
+    assert r.returncode == 1 and "merged result" in r.stderr
+    assert sh("git", "rev-parse", "HEAD", cwd=root).stdout == head
+    assert not (root / ".git" / "MERGE_HEAD").exists()
+    assert sh("git", "status", "--porcelain", cwd=root).stdout == ""
+
+
+def test_merge_refuses_review_commit_with_other_files(repo) -> None:
+    root, env = repo
+    task(root, env, "start", "E3")
+    wt = Path(env["REDWATER_WT_ROOT"]) / "E3"
+    task(root, env, "review", "E3")
+    (wt / "smuggled.py").write_text("x = 1\n")
+    commit_review(wt, env, "E3", "- **Verdict:** APPROVE\n")  # commits both files
+    r = task(root, env, "merge", "E3")
+    assert r.returncode == 1 and "must contain only" in r.stderr

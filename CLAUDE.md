@@ -80,8 +80,8 @@ scripts/task.py merge <ID>   # lead: needs APPROVE in docs/reviews/<ID>.md + mak
    the task's PR/commit message.
 6. **Decisions:** any choice another person would ask "why?" about gets an ADR in `docs/decisions/`
    (copy `0000-template.md`, next number).
-7. **Finish:** the **builder** appends the task's line to `docs/worklog.md`; the **tester** and
-   **reviewer** record their work in their hand-off reply and `docs/reviews/<task-id>.md`. The
+7. **Finish:** the **builder** appends the task's line to `docs/worklog.md`; the **tester** records
+   work in its hand-off reply; the **reviewer** writes and commits `docs/reviews/<task-id>.md`. The
    **lead** updates `docs/handoff.md` after merging.
 8. **No secrets** in the repo. Keys go in `.env` (gitignored); document names in `.env.example`.
 9. **Mock tools only.** Never connect to real company systems, calendars, email, or ticketing.

@@ -1,6 +1,6 @@
 # Task board
 
-Rules: claim with `scripts/task.py start <ID>`; statuses change only through `scripts/task.py` (committed on `main`). One task = one branch/worktree.
+Rules: claim a task by setting **Owner** and **Status** on your own row only. One task = one branch/worktree.
 Status: `todo` · `doing` · `review` · `done` · `blocked (reason)`.
 Owner: `human`, `lead` (human driving a main Claude Code session), or an agent role (`planner`, `builder`, `tester`, `reviewer`), optionally `builder-2` etc. for parallel runs.
 Every task needs acceptance criteria in the **Acceptance criteria** section at the bottom before a builder picks it up.

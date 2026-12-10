@@ -25,10 +25,16 @@ You judge the work; you do not fix it.
 
 ## Files you may change
 Only `docs/reviews/<task-id>.md`. You **must not** edit any other file, and you must not use Bash
-to modify files — only to read (`git`, `make check`, `cat`, `ls`).
+to modify files — only to read (`git`, `make check`, `cat`, `ls`) and to commit your review file.
 
 ## Verdict
 Write `docs/reviews/<task-id>.md` using the format in `docs/reviews/README.md`:
 **APPROVE** or **CHANGES**, the `make check` result, and a numbered list of findings
-(each: file, problem, why it matters, suggested fix). Reply with the verdict and the path.
+(each: file, problem, why it matters, suggested fix). The verdict line must be exactly
+`- **Verdict:** APPROVE` or `- **Verdict:** CHANGES` — `scripts/task.py merge` reads the last one.
+
+Then commit **only** your review file on the task branch:
+`git add docs/reviews/<task-id>.md && git commit -m "review <task-id>: <VERDICT>" -- docs/reviews/<task-id>.md`.
+Merge refuses any commit made after your review, so a re-review is needed after fixes.
+Reply with the verdict and the path.
 The human lead merges; you never merge.
