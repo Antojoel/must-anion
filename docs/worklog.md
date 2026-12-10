@@ -22,3 +22,4 @@ Append one line per finished task. This is the evidence for "a week of work in a
 | 2026-12-10 | P9 web UI: live transcript, state orb, approval cards, undo, tasks, measurements; SSE server (stdlib) | lead (builder role) | ~45m | 2–3 days | 433 tests; checked in Chrome: approve/undo from the page, reload restores state, no console errors |
 | 2026-12-10 | P16 default local model qwen3.5:4b from make llm (11/12, 865 ms) | lead | ~10m | 0.5 day | measured 0.8b/2b/4b |
 | 2026-12-10 | P17 Kokoro-82M voice (kokoro-onnx int8) default, Piper kept, live engine/voice switch + preview in web UI | lead (builder role) | ~35m | 1–2 days | measured int8 240–500 ms/sentence; live switch checked via UI |
+| 2026-12-10 | E6 overnight run: queue, per-agent time/cost limits, one fix round, morning report, never merges/pushes; agent.py run_agent + --timeout-min/--budget-usd | lead | ~45m | 2 days | e2e smoke on a clone with fake claude caught a deadline bug |

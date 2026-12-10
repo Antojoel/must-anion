@@ -1,0 +1,222 @@
+"""Tests for scripts/overnight.py with fake agents and a fake board — no API calls (task E6)."""
+
+from __future__ import annotations
+
+import sys
+from datetime import datetime, timedelta
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(REPO / "scripts"))
+import overnight  # noqa: E402
+
+QUEUE = """# Overnight queue
+Text for humans, ignored.
+
+## P7 — Meeting summary
+minutes: 30
+budget_usd: 2.5
+Build the summary.
+
+## E8 — README (draft)
+Write the README.
+
+## bad heading without id
+ignored
+"""
+
+
+def test_queue_parsing() -> None:
+    items = overnight.parse_queue(QUEUE)
+    assert [i.id for i in items] == ["P7", "E8"]
+    assert items[0].minutes == 30 and items[0].budget_usd == 2.5
+    assert items[0].prompt == "Build the summary."
+    assert items[1].minutes == overnight.DEFAULT_TASK_MINUTES
+
+
+def test_the_real_queue_parses_and_only_names_tasks_on_the_board() -> None:
+    items = overnight.parse_queue((REPO / overnight.QUEUE).read_text())
+    board = (REPO / "docs" / "tasks.md").read_text()
+    assert items
+    for item in items:
+        assert f"| {item.id} |" in board, item.id
+
+
+def test_deadline_is_the_next_occurrence() -> None:
+    now = datetime(2026, 12, 10, 22, 0)
+    assert overnight.next_time("07:00", now) == datetime(2026, 12, 11, 7, 0)
+    assert overnight.next_time("23:30", now) == datetime(2026, 12, 10, 23, 30)
+
+
+class World:
+    """Fake board, agents and clock. Agent behaviour per (task, role, n) is scripted."""
+
+    def __init__(self, statuses: dict[str, str], verdicts: dict[str, list[str]]) -> None:
+        self.status = dict(statuses)
+        self.verdicts = {k: list(v) for k, v in verdicts.items()}
+        self.verdict_now: dict[str, str | None] = {}
+        self.calls: list[tuple[str, str, float, float]] = []
+        self.now = datetime(2026, 12, 10, 22, 0)
+        self.started: list[str] = []
+        self.check_ok = True
+        self.agent_minutes = 20
+        self.builder_finishes = True
+        self.cost = 1.0
+
+    def run_agent(self, role, task_id, prompt, *, timeout_s, budget_usd):
+        self.calls.append((task_id, role, timeout_s, budget_usd))
+        self.now += timedelta(minutes=self.agent_minutes)
+        if role == "builder" and self.status[task_id] == "doing" and self.builder_finishes:
+            self.status[task_id] = "review"
+        if role == "reviewer":
+            self.verdict_now[task_id] = self.verdicts[task_id].pop(0)
+        return {
+            "exit": 0,
+            "cost_usd": self.cost,
+            "wall_s": self.agent_minutes * 60,
+            "timed_out": False,
+            "record": f"docs/agent-runs/{task_id}/x.md",
+            "reply": "ok",
+        }
+
+    def runner(self, items, hours=9.0, budget=15.0) -> overnight.Runner:
+        def start(task_id):
+            self.started.append(task_id)
+            self.status[task_id] = "doing"
+
+        return overnight.Runner(
+            Path("."),
+            items,
+            self.now + timedelta(hours=hours),
+            budget,
+            run_agent=self.run_agent,
+            board_status=lambda t: self.status[t],
+            start_task=start,
+            verdict=lambda t: self.verdict_now.get(t),
+            check=lambda t: self.check_ok,
+            now=lambda: self.now,
+            log=lambda line: None,
+        )
+
+
+def items(*ids: str) -> list[overnight.QueueItem]:
+    return [overnight.QueueItem(i, f"task {i}", "do it") for i in ids]
+
+
+def test_happy_path_builder_then_reviewer_then_ready() -> None:
+    w = World({"P7": "todo"}, {"P7": ["APPROVE"]})
+    [out] = w.runner(items("P7")).run()
+    assert w.started == ["P7"]
+    assert [c[1] for c in w.calls] == ["builder", "reviewer"]
+    assert (out.result, out.verdict, out.check_passed) == ("ready", "APPROVE", True)
+    assert out.cost_usd == 2.0
+
+
+def test_changes_get_one_fix_round_then_stop() -> None:
+    w = World({"P7": "todo"}, {"P7": ["CHANGES", "CHANGES"]})
+    [out] = w.runner(items("P7")).run()
+    assert [c[1] for c in w.calls] == ["builder", "reviewer", "builder", "reviewer"]
+    assert out.result == "changes"
+
+
+def test_fix_round_can_end_in_approve() -> None:
+    w = World({"P7": "todo"}, {"P7": ["CHANGES", "APPROVE"]})
+    [out] = w.runner(items("P7")).run()
+    assert out.result == "ready"
+
+
+def test_approved_but_failing_check_is_not_ready() -> None:
+    w = World({"P7": "todo"}, {"P7": ["APPROVE"]})
+    w.check_ok = False
+    [out] = w.runner(items("P7")).run()
+    assert out.result == "check-failed"
+
+
+def test_builder_that_does_not_finish_skips_review() -> None:
+    w = World({"P7": "todo"}, {})
+    w.builder_finishes = False
+    [out] = w.runner(items("P7")).run()
+    assert [c[1] for c in w.calls] == ["builder"]
+    assert out.result == "not-finished"
+
+
+def test_done_and_blocked_tasks_are_skipped_and_review_tasks_go_straight_to_review() -> None:
+    w = World({"P7": "done", "P10": "blocked (deferred)", "E8": "review"}, {"E8": ["APPROVE"]})
+    outs = w.runner(items("P7", "P10", "E8")).run()
+    assert [o.result for o in outs] == ["skipped", "skipped", "ready"]
+    assert [c[:2] for c in w.calls] == [("E8", "reviewer")]
+    assert w.started == []
+
+
+def test_deadline_stops_starting_new_agents_and_caps_each_run() -> None:
+    w = World({"P7": "todo", "P8": "todo"}, {"P7": ["APPROVE"], "P8": ["APPROVE"]})
+    w.agent_minutes = 30
+    outs = w.runner(items("P7", "P8"), hours=1.0).run()
+    # P7 builder (≤45 min, here ≤60) + reviewer (≤30 min left); then no time for P8
+    assert w.calls[0][2] == 45 * 60 and w.calls[1][2] == 30 * 60
+    assert outs[1].result == "skipped" and "deadline" in outs[1].reason
+
+
+def test_total_budget_is_never_exceeded_by_the_caps_given_to_agents() -> None:
+    w = World({"P7": "todo", "P8": "todo"}, {"P7": ["APPROVE"], "P8": ["APPROVE"]})
+    w.cost = 2.0
+    outs = w.runner(items("P7", "P8"), budget=5.0).run()
+    caps = [c[3] for c in w.calls]
+    assert caps[0] == 3.0 and caps[1] == 3.0  # min(per-run cap, left)
+    assert caps[2] == 1.0  # only $1 left for P8's builder
+    assert outs[1].result in ("not-finished", "skipped")
+
+
+def test_one_crashing_task_does_not_stop_the_night() -> None:
+    w = World({"P7": "todo", "P8": "todo"}, {"P8": ["APPROVE"]})
+
+    def boom(task_id):
+        if task_id == "P7":
+            raise RuntimeError("worktree exists")
+        w.status[task_id] = "doing"
+
+    r = w.runner(items("P7", "P8"))
+    r.start_task = boom
+    outs = r.run()
+    assert outs[0].result == "error" and "worktree exists" in outs[0].reason
+    assert outs[1].result == "ready"
+
+
+def test_report_says_what_to_do_and_never_claims_a_merge(tmp_path: Path) -> None:
+    w = World({"P7": "todo", "P8": "todo"}, {"P7": ["APPROVE"], "P8": ["CHANGES", "CHANGES"]})
+    outs = w.runner(items("P7", "P8")).run()
+    start = datetime(2026, 12, 10, 22, 0)
+    md = overnight.render_report(outs, start, w.now, 15.0, start + timedelta(hours=9))
+    assert "Ready to merge:** 1 of 2 (P7)" in md
+    assert "scripts/task.py merge P7" in md and "docs/reviews/P8.md" in md
+    assert "never merges or pushes" in md
+    path = overnight.save_report(tmp_path, md, start, commit=False)
+    assert path.read_text() == md
+    assert (tmp_path / "reports" / "overnight-latest.md").read_text() == md
+
+
+def test_the_runner_never_merges_or_pushes() -> None:
+    source = (REPO / "scripts" / "overnight.py").read_text()
+    code = "\n".join(
+        line for line in source.splitlines() if not line.lstrip().startswith(("#", '"', "`"))
+    )
+    assert '"merge"' not in code and "'merge'" not in code
+    assert "push" not in code.replace("pushes", "")
+
+
+def test_dry_run_runs_nothing(capsys) -> None:
+    assert (
+        overnight.main(["--dry-run", "--only", "P7,E8", "--queue", str(REPO / overnight.QUEUE)])
+        == 0
+    )
+    out = capsys.readouterr().out
+    assert "2 tasks" in out and "P7" in out and "E8" in out
+
+
+def test_a_short_per_run_limit_is_not_mistaken_for_the_deadline() -> None:
+    # Found by the end-to-end smoke test: minutes: 5 was skipped as "deadline reached".
+    w = World({"P8": "todo"}, {"P8": ["APPROVE"]})
+    w.agent_minutes = 3
+    item = overnight.QueueItem("P8", "short", "do it", minutes=5)
+    [out] = w.runner([item]).run()
+    assert out.result == "ready" and w.calls[0][2] == 5 * 60
