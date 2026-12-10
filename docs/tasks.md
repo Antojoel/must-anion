@@ -139,7 +139,7 @@ Written by the planner (or lead) before a task starts. Reviewers check against t
   `scripts/listen.py` prints events live from the Mac mic for a manual check.
 - Pi-friendly; `make check` passes.
 - **Added 2026-12-10 after the lead's live mic test:** the default STT model is chosen by measurement
-  on real voice: `small.en` (19% WER, 4/4 calls vs `base` 44%, 3/4), on the Apple GPU (`mps`, ~380 ms)
+  on real voice: `small.en` (19% WER, 4/4 calls vs `base` 44%, 3/4), on the Apple GPU (`mps`, ~315 ms)
   when available, else CPU (Pi). Hotword bias off by default (measured: no gain for small.en).
 - **ASR monitoring:** `make asr` replays saved clips (`private/stt-clips/`, never committed) through
   candidate engines — Whisper sizes/devices and Gemini transcription — and writes
