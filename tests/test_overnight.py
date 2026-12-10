@@ -206,11 +206,11 @@ def test_the_runner_never_merges_or_pushes() -> None:
 
 def test_dry_run_runs_nothing(capsys) -> None:
     assert (
-        overnight.main(["--dry-run", "--only", "P7,E8", "--queue", str(REPO / overnight.QUEUE)])
+        overnight.main(["--dry-run", "--only", "P8,E8", "--queue", str(REPO / overnight.QUEUE)])
         == 0
     )
     out = capsys.readouterr().out
-    assert "2 tasks" in out and "P7" in out and "E8" in out
+    assert "2 tasks" in out and "P8" in out and "E8" in out
 
 
 def test_a_short_per_run_limit_is_not_mistaken_for_the_deadline() -> None:
