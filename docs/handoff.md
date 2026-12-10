@@ -2,7 +2,15 @@
 
 _Update at the end of every work session (human or agent). Newest state on top._
 
-## Current state — 2026-12-10, after P1, P3, P5 (merged)
+## Current state — 2026-12-10, after P2+P4+P6 — the live app (merged)
+
+- **Run it:** `make run` (mic + voice + Gemini, headphones) or `uv run python -m redwater --text --mute`.
+  Typed commands `/a /r /u /b /s /q`; session logs in `reports/sessions/`. ADR 0009.
+- Barge-in stops the voice on the input thread; replies are dropped if someone talks over the
+  thinking model; Gemini busy -> one retry. Reviewed: CHANGES (real barge-in bug) -> APPROVE.
+- Next: P11 (speech filter polish) in review loop; P9 web UI; E11 then E6 overnight.
+
+## Earlier — after P1, P3, P5 (merged)
 
 - **P1 ears:** mic → Silero VAD → faster-whisper `small.en` (Apple GPU on Mac, CPU on Pi) → core events.
   `make asr` ranks STT engines on private voice clips; live log in `reports/asr-live.jsonl` (ADR 0007).
