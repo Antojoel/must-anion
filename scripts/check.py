@@ -7,8 +7,10 @@ Exit code is 0 only if all steps pass. Agents and the overnight run read the JSO
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
+import signal
 import subprocess
 import sys
 import tempfile
@@ -25,9 +27,10 @@ DEFAULT_STEP_TIMEOUT_S = 300  # a hanging step fails instead of hanging the gate
 
 def step_timeout() -> float:
     try:
-        return float(os.environ.get("REDWATER_CHECK_TIMEOUT", DEFAULT_STEP_TIMEOUT_S))
+        value = float(os.environ.get("REDWATER_CHECK_TIMEOUT", DEFAULT_STEP_TIMEOUT_S))
     except ValueError:
         return DEFAULT_STEP_TIMEOUT_S
+    return value if value > 0 else DEFAULT_STEP_TIMEOUT_S
 
 
 @dataclass
@@ -77,7 +80,13 @@ def parse_junit(path: Path) -> tuple[dict[str, int], list[str]]:
 
 
 def _node_id(classname: str, name: str) -> str:
-    """JUnit 'tests.test_x' + 'test_y' -> pytest's 'tests/test_x.py::test_y' (pasteable)."""
+    """JUnit 'tests.test_x' + 'test_y' -> pytest's 'tests/test_x.py::test_y' (pasteable).
+
+    A collection error (e.g. an import error) has no classname and the dotted module as its
+    name: 'tests.test_bad' -> 'tests/test_bad.py'.
+    """
+    if not classname:
+        return "/".join(name.split(".")) + ".py" if name else name
     parts = classname.split(".")
     for i in range(len(parts), 0, -1):  # the module part ends where a Class part begins
         if not parts[i - 1][:1].isupper():
@@ -96,9 +105,24 @@ def run_step(step: Step, cwd: Path, timeout_s: float | None = None) -> StepResul
         with tempfile.TemporaryDirectory() as tmp:
             junit = Path(tmp) / "junit.xml"
             cmd = [*step.cmd, f"--junitxml={junit}"] if step.junit else step.cmd
-            proc = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, timeout=timeout_s)
+            # Own process group, so a timeout also kills what the step started (review E11 #2).
+            proc = subprocess.Popen(
+                cmd,
+                cwd=cwd,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+                start_new_session=True,
+            )
+            try:
+                stdout, stderr = proc.communicate(timeout=timeout_s)
+            except subprocess.TimeoutExpired:
+                with contextlib.suppress(ProcessLookupError):
+                    os.killpg(proc.pid, signal.SIGKILL)
+                stdout, stderr = proc.communicate()
+                raise subprocess.TimeoutExpired(cmd, timeout_s, stdout, stderr) from None
             passed = proc.returncode == 0
-            output = (proc.stdout + proc.stderr).strip()
+            output = (stdout + stderr).strip()
             if step.junit:
                 try:
                     counts, failures = parse_junit(junit)
@@ -106,8 +130,10 @@ def run_step(step: Step, cwd: Path, timeout_s: float | None = None) -> StepResul
                     passed, output = False, f"{output}\nunreadable JUnit report: {err}"
     except subprocess.TimeoutExpired as err:
         passed = False
-        partial = err.stdout or b""
-        partial = partial.decode(errors="replace") if isinstance(partial, bytes) else partial
+        partial = "".join(
+            p.decode(errors="replace") if isinstance(p, bytes) else p
+            for p in (err.stdout or "", err.stderr or "")
+        )
         output = f"{partial.strip()}\nTIMED OUT after {timeout_s:.0f}s (REDWATER_CHECK_TIMEOUT)"
     except Exception as err:  # e.g. missing executable
         passed, output = False, f"could not run step: {type(err).__name__}: {err}"
@@ -172,12 +198,6 @@ def render_markdown(report: dict, results: list[StepResult]) -> str:
             parts += [f"- `{f}`" for f in r.failures] + [""]
         parts += ["```", r.output_tail, "```"]
     return "\n".join(parts) + "\n"
-
-
-def run_check_with_timeout(
-    steps: list[Step], cwd: Path, report_dir: Path, timeout_s: float
-) -> tuple[bool, dict]:
-    return run_check(steps, cwd, report_dir, timeout_s)
 
 
 def run_check(
