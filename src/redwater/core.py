@@ -214,6 +214,11 @@ class Assistant:
 
     # ---- public API ----
 
+    @property
+    def button_armed(self) -> bool:
+        """True after the button: the next utterance is addressed to Red Water."""
+        return self._button_armed
+
     def handle(self, event: Event) -> None:
         if isinstance(event, Heard):
             self._on_heard(event)

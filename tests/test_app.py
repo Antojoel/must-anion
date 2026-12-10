@@ -373,3 +373,31 @@ def test_addressed_no_rejects() -> None:
         Heard("alice", "No, Red Water."),
     )
     assert [a.status for a in app.assistant.actions.values()] == ["rejected"]
+
+
+# ---- P9: live messages for the web UI ----
+
+
+def test_app_publishes_meeting_messages() -> None:
+    app, tts, _, _ = make_app()
+    got: list[dict] = []
+    app.subscribe(got.append)
+    run(app, Heard("room", "chatter"), Heard("room", "Red Water, add a task to book the room."))
+    run(app, SpeechStarted("room"))
+    types = [m["type"] for m in got]
+    assert {"heard", "said", "action", "state", "metrics", "speech", "stopped"} <= set(types)
+    action = next(m for m in got if m["type"] == "action")
+    assert action == {**action, "id": 1, "status": "pending"}
+    assert [m["called"] for m in got if m["type"] == "heard"] == [False, True]
+    assert app.snapshot()["metrics"]["interruptions"] == 1
+
+
+def test_a_broken_listener_does_not_hurt_the_meeting() -> None:
+    app, tts, _, _ = make_app()
+
+    def broken(message: dict) -> None:
+        raise RuntimeError("browser went away")
+
+    app.subscribe(broken)
+    run(app, Heard("room", "Red Water, what is next?"))
+    assert tts.spoken == ["Answer to: what is next?"]
