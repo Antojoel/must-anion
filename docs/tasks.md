@@ -1,0 +1,41 @@
+# Task board
+
+Rules: claim a task by setting **Owner** and **Status** on your own row only. One task = one branch/worktree.
+Status: `todo` · `doing` · `review` · `done` · `blocked (reason)`.
+Owner: `human`, or an agent role (`planner`, `builder`, `tester`, `reviewer`), optionally `builder-2` etc. for parallel runs.
+
+## Part 1 — Agent environment (60%)
+
+| ID | Task | Owner | Status | Branch |
+|---|---|---|---|---|
+| E1 | Repo skeleton, CLAUDE.md, ADRs, task board, handoff, worklog | human | done | main |
+| E2 | Agent role definitions in `.claude/agents/` (planner, builder, tester, reviewer) | | todo | |
+| E3 | Worktree script: create/list/remove a worktree per task | | todo | |
+| E4 | `make check` gate: ruff + pytest + evals, with a summary output | | todo | |
+| E5 | Eval harness skeleton (`evals/`) with fakes for STT/LLM/TTS | | todo | |
+| E6 | Overnight run script (headless) + morning report in `reports/` | | todo | |
+| E7 | One-page setup diagram | | todo | |
+| E8 | README handoff: clone → running in ≤3 commands | | todo | |
+
+## Part 2 — Red Water product (40%)
+
+| ID | Task | Owner | Status | Branch |
+|---|---|---|---|---|
+| P1 | Audio pipeline: mic in, VAD, STT (faster-whisper) | | todo | |
+| P2 | Wake logic: name match + push-to-talk; stays quiet otherwise | | todo | |
+| P3 | TTS (Piper) with cancellable playback | | todo | |
+| P4 | Barge-in: stop speaking when user talks | | todo | |
+| P5 | Persona router: Secretary (fast) vs PM/PO (deep) | | todo | |
+| P6 | Mock tool + approve / reject / undo flow | | todo | |
+| P7 | Meeting summary (decisions, actions, owners) | | todo | |
+| P8 | Metrics: latency, interrupt stop time, wake accuracy, eval pass rate | | todo | |
+| P9 | Web UI: transcript, state, approval cards, summary, metrics | | todo | |
+| P10 | Raspberry Pi deployment (bonus) | | todo | |
+
+## Deliverables
+
+| ID | Task | Owner | Status |
+|---|---|---|---|
+| D1 | "What you used" table | | todo |
+| D2 | Pitch / Loom recording | | todo |
+| D3 | Push public repo to GitHub | | todo |

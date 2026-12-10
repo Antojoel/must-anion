@@ -1,0 +1,32 @@
+# Private trial brief — not for the public repo
+private/
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+
+# Models and audio (large / local)
+models/
+*.onnx
+*.wav
+
+# Generated reports (keep folder, commit curated ones explicitly)
+reports/*
+!reports/.gitkeep
+
+# OS / editors
+.DS_Store
+.idea/
+.vscode/
+
+# Claude Code local settings
+.claude/settings.local.json

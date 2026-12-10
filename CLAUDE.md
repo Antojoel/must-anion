@@ -1,0 +1,81 @@
+# CLAUDE.md — shared context for humans and agents
+
+This file is the single source of truth for how work happens in this repo.
+Every agent (and every human teammate) reads it before starting. If a rule here
+conflicts with something said in chat, **this file wins** — update it instead
+of relying on chat.
+
+## What we are building
+
+**Red Water** — an AI meeting participant that:
+
+1. **Speaks only when called** — by name ("Red Water, …") or by button. Otherwise silent.
+2. **Stops when interrupted** — if a human speaks while it is talking, audio stops immediately.
+3. **Asks approval before any action** — propose → approve/reject → undo. Actions use **mock tools only**.
+
+Plus: a short meeting summary, persona routing ("souls": Secretary = fast, PM/PO = deep),
+and simple measurements (latency, reliability). Target: laptop first, Raspberry Pi as bonus.
+
+These three behaviours are **product invariants**. Any change that could break one
+must come with a test or eval that proves it still holds.
+
+## Repo map
+
+| Path | What lives there |
+|---|---|
+| `CLAUDE.md` | Rules (this file). `AGENTS.md` points here for non-Claude tools. |
+| `docs/tasks.md` | Task board. Single place to see who is doing what. |
+| `docs/decisions/` | Decision log (ADRs). One file per decision, never rewritten — superseded instead. |
+| `docs/handoff.md` | Current state + next steps. Updated at the end of every work session. |
+| `docs/worklog.md` | Log of tasks done, by whom (human/agent role), time taken. Evidence for "a week in a day". |
+| `src/redwater/` | Product code (Python). |
+| `tests/` | Unit/integration tests (pytest). |
+| `evals/` | Behaviour evals for the invariants (wake, interrupt, approval) + latency. |
+| `scripts/` | Dev automation (worktrees, overnight run, etc.). |
+| `reports/` | Generated reports (overnight runs, eval results). |
+| `.claude/agents/` | Agent role definitions (planner, builder, tester, reviewer). |
+
+## Commands
+
+```bash
+make setup    # install deps (uv)
+make check    # lint + tests + evals — THE gate. Must pass before any handoff.
+make test     # tests only
+make run      # run the app locally
+```
+
+## Working rules (agents and humans)
+
+1. **Start** by reading `docs/handoff.md` and `docs/tasks.md`.
+2. **Claim a task** by setting its owner and status in `docs/tasks.md`. Edit only your own row.
+3. **One task = one branch = one git worktree** (`../redwater-wt/<task-id>`). Never edit files
+   in another agent's worktree. Never commit directly to `main` except for docs-only bookkeeping.
+4. **Stay in scope.** If the task grows, split it into a new task row instead of expanding.
+5. **Self-check:** run `make check` before marking a task `review`. Paste the result summary into
+   the task's PR/commit message.
+6. **Decisions:** any choice another person would ask "why?" about gets an ADR in `docs/decisions/`
+   (copy `0000-template.md`, next number).
+7. **Finish** by appending a line to `docs/worklog.md` and updating `docs/handoff.md` if state changed.
+8. **No secrets** in the repo. Keys go in `.env` (gitignored); document names in `.env.example`.
+9. **Mock tools only.** Never connect to real company systems, calendars, email, or ticketing.
+10. **No employer or non-public company material** in the repo. The private trial brief stays
+    outside git (`private/` is gitignored).
+
+## Task status values
+
+`todo` → `doing` → `review` → `done` (or `blocked` with a reason).
+
+## Definition of done
+
+- `make check` passes.
+- New behaviour has a test or eval.
+- Docs touched if behaviour, commands or decisions changed.
+- Reviewer role (or the human) has approved.
+
+## Code conventions
+
+- Python 3.11 (matches Raspberry Pi OS Bookworm). Managed with `uv`.
+- `ruff` for lint + format. Type hints on public functions.
+- Small modules with clear boundaries: `audio`, `stt`, `wake`, `llm`, `tts`, `personas`, `tools`, `ui`, `metrics`.
+- Every external service sits behind an interface with a fake implementation, so tests and evals
+  run offline and fast.

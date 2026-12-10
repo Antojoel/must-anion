@@ -1,0 +1,24 @@
+# Red Water
+
+An AI meeting speaker that **speaks only when called**, **stops when interrupted**, and
+**asks for approval before taking any action** — built by one person working with a team of AI agents.
+
+## Quick start
+
+```bash
+make setup   # install deps with uv
+make check   # lint + tests + evals
+make run     # run the app
+```
+
+Requires [uv](https://docs.astral.sh/uv/). Copy `.env.example` to `.env` and add your API key.
+
+## How this repo works
+
+- **Rules for humans and agents:** [`CLAUDE.md`](CLAUDE.md)
+- **Who is doing what:** [`docs/tasks.md`](docs/tasks.md)
+- **Why things are the way they are:** [`docs/decisions/`](docs/decisions/)
+- **Where we are now:** [`docs/handoff.md`](docs/handoff.md)
+- **What got done, by whom, how fast:** [`docs/worklog.md`](docs/worklog.md)
+
+_Work in progress — see the task board._
