@@ -9,6 +9,7 @@ a browser must come from this page's own Origin, and commands must be JSON.
     GET  /events       text/event-stream: snapshot, then live messages (App.publish)
     POST /api/command  {"cmd": "approve"|"reject"|"undo", "id"?: n}
                        {"cmd": "button"} | {"cmd": "say", "text": "..."}
+                       {"cmd": "voice", "engine": "kokoro"|"piper", "voice"?: id, "preview"?: bool}
 """
 
 from __future__ import annotations
@@ -184,6 +185,16 @@ class WebUI:
                     body = json.loads(self.rfile.read(length).decode("utf-8") or "{}")
                 except (json.JSONDecodeError, UnicodeDecodeError):
                     body = None
+                if isinstance(body, dict) and body.get("cmd") == "voice":
+                    ok = ui.app.set_voice(
+                        body.get("engine"), body.get("voice"), bool(body.get("preview"))
+                    )
+                    if not ok:
+                        self.send_error(400, "unknown voice")
+                        return
+                    self.send_response(204)
+                    self.end_headers()
+                    return
                 event = command_to_event(body) if isinstance(body, dict) else None
                 if event is None:
                     self.send_error(400, "unknown command")

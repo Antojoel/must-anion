@@ -238,3 +238,14 @@ def test_a_browser_that_stops_reading_is_dropped() -> None:
     for i in range(web.CLIENT_QUEUE + 5):
         app.publish({"type": "notice", "text": str(i)})  # never blocks
     assert client not in ui._clients
+
+
+def test_voice_command_over_http(served) -> None:
+    app, ui, _ = served
+    calls: list[tuple] = []
+    app.set_voice = lambda engine, voice=None, preview=False: (  # type: ignore[method-assign]
+        calls.append((engine, voice, preview)) or engine in ("kokoro", "piper")
+    )
+    assert post(ui, {"cmd": "voice", "engine": "piper", "preview": True}) == 204
+    assert post(ui, {"cmd": "voice", "engine": "espeak"}) == 400
+    assert calls[0] == ("piper", None, True)
