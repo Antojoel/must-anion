@@ -8,7 +8,8 @@ An AI meeting speaker that **speaks only when called**, **stops when interrupted
 ```bash
 make setup   # install deps with uv
 make check   # lint + tests + evals
-make run     # Red Water live: mic + voice + model + web page at http://127.0.0.1:8765 (use headphones)
+make run     # Red Water live: mic + voice + local model + web page at http://127.0.0.1:8765 (use headphones)
+make llm     # rank local models (Ollama) on Red Water's requests
 make asr     # rank speech-to-text models on your saved voice clips
 ```
 
@@ -16,7 +17,9 @@ Mic check: `uv run python scripts/listen.py` (add `--save private/stt-clips` to 
 `make asr`; put one reference line per clip in `private/stt-clips/expected.txt`). Clips stay in
 `private/`, which git ignores.
 
-Requires [uv](https://docs.astral.sh/uv/). Copy `.env.example` to `.env` and add your API key.
+Requires [uv](https://docs.astral.sh/uv/). The model is a local one served by
+[Ollama](https://ollama.com) (`ollama pull qwen3.5:2b`). Copy `.env.example` to `.env` and add a
+Gemini API key to have it as fallback.
 
 ## How this repo works
 

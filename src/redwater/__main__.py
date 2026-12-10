@@ -1,9 +1,10 @@
 """`make run` / `uv run python -m redwater`: Red Water live in a meeting.
 
-uv run python -m redwater              # mic + voice + Gemini (use headphones)
+uv run python -m redwater              # mic + voice + model (use headphones)
 uv run python -m redwater --text       # no mic: type the meeting lines (demo fallback)
 uv run python -m redwater --mute       # no voice: replies only on screen
-uv run python -m redwater --offline    # scripted model instead of Gemini (no network)
+uv run python -m redwater --offline    # scripted model, no network
+uv run python -m redwater --model qwen3.5:4b    # another local (Ollama) model
 """
 
 from __future__ import annotations
@@ -20,16 +21,41 @@ from redwater.core import PlaybackFinished
 ROOT = Path(__file__).resolve().parents[2]
 
 
-def build_llm(offline: bool):
-    if not offline and os.getenv("GEMINI_API_KEY"):
-        from redwater.gemini_llm import GeminiLLM
-
-        llm = GeminiLLM.from_env()
-        return llm, f"Gemini {llm.fast_model}"
+def build_llm(offline: bool, model: str | None = None):
+    """The model for this meeting and its name: local first, Gemini as fallback (ADR 0013)."""
     from redwater.fakes import FakeClock, FakeLLM
 
-    why = "--offline" if offline else "no GEMINI_API_KEY in .env"
-    return FakeLLM(FakeClock(), latency_ms=0), f"scripted offline model ({why})"
+    def scripted(why: str):
+        return FakeLLM(FakeClock(), latency_ms=0), f"scripted offline model ({why})"
+
+    if offline:
+        return scripted("--offline")
+
+    from redwater.ollama_llm import OllamaLLM
+
+    local = OllamaLLM.from_env(model)
+    gemini = None
+    if os.getenv("GEMINI_API_KEY"):
+        from redwater.gemini_llm import GeminiLLM
+
+        gemini = GeminiLLM.from_env()
+
+    reason = local.unavailable_reason()
+    if reason is not None:
+        print(f"Local model not used: {reason}", flush=True)
+        if gemini is None:
+            return scripted("no local model and no GEMINI_API_KEY in .env")
+        return gemini, f"Gemini {gemini.fast_model}"
+
+    names = " + ".join(local.models)
+    print(f"Loading local model {names} ...", flush=True)
+    if not local.warm_up():
+        print("Local model did not load; the first reply may be slow or fail.", flush=True)
+    if gemini is None:
+        return local, f"local {names} (no fallback: no GEMINI_API_KEY in .env)"
+    from redwater.llm_common import FallbackLLM
+
+    return FallbackLLM(local, gemini), f"local {names} (fallback: Gemini {gemini.fast_model})"
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -37,6 +63,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--text", action="store_true", help="no microphone: type the meeting")
     parser.add_argument("--mute", action="store_true", help="no voice output: text only")
     parser.add_argument("--offline", action="store_true", help="scripted model, no network")
+    parser.add_argument("--model", help="local Ollama model (default: REDWATER_LOCAL_MODEL)")
     parser.add_argument("--no-web", action="store_true", help="no web page (terminal only)")
     parser.add_argument("--port", type=int, default=8765, help="web page port (default 8765)")
     parser.add_argument("--no-browser", action="store_true", help="don't open the web page")
@@ -50,7 +77,7 @@ def main(argv: list[str] | None = None) -> int:
         pass
 
     print(f"Red Water {__version__}", flush=True)
-    llm, llm_name = build_llm(args.offline)
+    llm, llm_name = build_llm(args.offline, args.model)
 
     if args.mute:
         tts = TextOnlyTTS()
