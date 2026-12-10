@@ -17,7 +17,7 @@ Every task needs acceptance criteria in the **Acceptance criteria** section at t
 | E6 | Overnight run script (headless) + morning report in `reports/` | | todo | |
 | E7 | One-page setup diagram | | todo | |
 | E8 | README handoff: clone → running in ≤3 commands | | todo | |
-| E9 | Path-guard hook: enforce each role's allowed paths (found in E2) | | todo | |
+| E9 | Path-guard hook: enforce each role's allowed paths (found in E2); add "Files you may change" to builder.md (review E2 #8) | | todo | |
 
 ## Part 2 — Red Water product (40%)
 
