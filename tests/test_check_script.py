@@ -7,6 +7,8 @@ import json
 import sys
 from pathlib import Path
 
+import pytest
+
 SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "check.py"
 spec = importlib.util.spec_from_file_location("check", SCRIPT)
 check = importlib.util.module_from_spec(spec)
@@ -87,3 +89,50 @@ def test_main_exit_code_follows_result(tmp_path: Path, monkeypatch) -> None:
         check, "default_steps", lambda: [check.Step("x", [PY, "-c", "raise SystemExit(3)"])]
     )
     assert check.main() == 1
+
+
+# ---- E11: hardening before the overnight run (review E4 #1-4) ----
+
+
+def test_hanging_step_fails_with_timeout_and_later_steps_still_run(tmp_path: Path) -> None:
+    hang = check.Step("hang", [sys.executable, "-c", "import time; time.sleep(30)"])
+    ok = check.Step("ok", [sys.executable, "-c", "pass"])
+    passed, out = check.run_check_with_timeout([hang, ok], tmp_path, tmp_path / "r", 1)
+    steps = {s["name"]: s for s in out["report"]["steps"]}
+    assert not passed
+    assert not steps["hang"]["passed"] and "TIMED OUT" in steps["hang"]["output_tail"]
+    assert steps["hang"]["duration_s"] < 10
+    assert steps["ok"]["passed"]
+
+
+def test_missing_executable_is_a_failed_step_not_a_crash(tmp_path: Path) -> None:
+    gone = check.Step("gone", ["/no/such/program-xyz"])
+    passed, out = check.run_check([gone], tmp_path, tmp_path / "r")
+    assert not passed and "could not run step" in out["report"]["steps"][0]["output_tail"]
+    assert (tmp_path / "r" / "check-latest.json").exists()
+
+
+def test_old_report_is_removed_before_a_run(tmp_path: Path, monkeypatch) -> None:
+    report_dir = tmp_path / "r"
+    report_dir.mkdir()
+    (report_dir / "check-latest.json").write_text('{"passed": true}')
+
+    def crash(step, cwd, timeout_s=None):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(check, "run_step", crash)
+    with pytest.raises(KeyboardInterrupt):
+        check.run_check([check.Step("x", ["true"])], tmp_path, report_dir)
+    assert not (report_dir / "check-latest.json").exists()  # no stale PASS left behind
+
+
+def test_failure_ids_are_pasteable_pytest_node_ids() -> None:
+    assert check._node_id("tests.test_app", "test_x[a-b]") == "tests/test_app.py::test_x[a-b]"
+    assert check._node_id("tests.test_web.TestUI", "test_y") == "tests/test_web.py::TestUI::test_y"
+
+
+def test_timeout_from_environment(monkeypatch) -> None:
+    monkeypatch.setenv("REDWATER_CHECK_TIMEOUT", "42")
+    assert check.step_timeout() == 42
+    monkeypatch.setenv("REDWATER_CHECK_TIMEOUT", "soon")
+    assert check.step_timeout() == check.DEFAULT_STEP_TIMEOUT_S

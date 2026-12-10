@@ -8,6 +8,7 @@ Exit code is 0 only if all steps pass. Agents and the overnight run read the JSO
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -19,6 +20,14 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 REPORT_DIR = ROOT / "reports"
+DEFAULT_STEP_TIMEOUT_S = 300  # a hanging step fails instead of hanging the gate (review E4 #1)
+
+
+def step_timeout() -> float:
+    try:
+        return float(os.environ.get("REDWATER_CHECK_TIMEOUT", DEFAULT_STEP_TIMEOUT_S))
+    except ValueError:
+        return DEFAULT_STEP_TIMEOUT_S
 
 
 @dataclass
@@ -56,7 +65,7 @@ def parse_junit(path: Path) -> tuple[dict[str, int], list[str]]:
     counts = {"passed": 0, "failed": 0, "skipped": 0}
     failures: list[str] = []
     for case in ET.parse(path).getroot().iter("testcase"):
-        test_id = f"{case.get('classname', '')}::{case.get('name', '')}"
+        test_id = _node_id(case.get("classname", ""), case.get("name", ""))
         if case.find("failure") is not None or case.find("error") is not None:
             counts["failed"] += 1
             failures.append(test_id)
@@ -67,20 +76,46 @@ def parse_junit(path: Path) -> tuple[dict[str, int], list[str]]:
     return counts, failures
 
 
-def run_step(step: Step, cwd: Path) -> StepResult:
-    with tempfile.TemporaryDirectory() as tmp:
-        junit = Path(tmp) / "junit.xml"
-        cmd = [*step.cmd, f"--junitxml={junit}"] if step.junit else step.cmd
-        start = time.perf_counter()
-        proc = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True)
-        duration = time.perf_counter() - start
-        counts, failures = parse_junit(junit) if step.junit else ({}, [])
-    output = (proc.stdout + proc.stderr).strip()
+def _node_id(classname: str, name: str) -> str:
+    """JUnit 'tests.test_x' + 'test_y' -> pytest's 'tests/test_x.py::test_y' (pasteable)."""
+    parts = classname.split(".")
+    for i in range(len(parts), 0, -1):  # the module part ends where a Class part begins
+        if not parts[i - 1][:1].isupper():
+            module, classes = parts[:i], parts[i:]
+            return "::".join(["/".join(module) + ".py", *classes, name])
+    return f"{classname}::{name}"
+
+
+def run_step(step: Step, cwd: Path, timeout_s: float | None = None) -> StepResult:
+    """Run one step. Never raises: a timeout or crash becomes a FAIL (review E4 #1-2)."""
+    timeout_s = step_timeout() if timeout_s is None else timeout_s
+    start = time.perf_counter()
+    counts: dict[str, int] = {}
+    failures: list[str] = []
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            junit = Path(tmp) / "junit.xml"
+            cmd = [*step.cmd, f"--junitxml={junit}"] if step.junit else step.cmd
+            proc = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, timeout=timeout_s)
+            passed = proc.returncode == 0
+            output = (proc.stdout + proc.stderr).strip()
+            if step.junit:
+                try:
+                    counts, failures = parse_junit(junit)
+                except ET.ParseError as err:
+                    passed, output = False, f"{output}\nunreadable JUnit report: {err}"
+    except subprocess.TimeoutExpired as err:
+        passed = False
+        partial = err.stdout or b""
+        partial = partial.decode(errors="replace") if isinstance(partial, bytes) else partial
+        output = f"{partial.strip()}\nTIMED OUT after {timeout_s:.0f}s (REDWATER_CHECK_TIMEOUT)"
+    except Exception as err:  # e.g. missing executable
+        passed, output = False, f"could not run step: {type(err).__name__}: {err}"
     return StepResult(
         name=step.name,
         cmd=" ".join(step.cmd),
-        passed=proc.returncode == 0,
-        duration_s=round(duration, 2),
+        passed=passed,
+        duration_s=round(time.perf_counter() - start, 2),
         counts=counts,
         failures=failures,
         output_tail="\n".join(output.splitlines()[-30:]),
@@ -95,7 +130,7 @@ def git_info(cwd: Path) -> dict[str, object]:
     return {
         "branch": git("branch", "--show-current"),
         "commit": git("rev-parse", "--short", "HEAD"),
-        "dirty": bool(git("status", "--porcelain", "--untracked-files=no")),
+        "dirty": bool(git("status", "--porcelain")),  # untracked files count (review E4 #4)
     }
 
 
@@ -139,12 +174,23 @@ def render_markdown(report: dict, results: list[StepResult]) -> str:
     return "\n".join(parts) + "\n"
 
 
-def run_check(steps: list[Step], cwd: Path, report_dir: Path) -> tuple[bool, dict]:
+def run_check_with_timeout(
+    steps: list[Step], cwd: Path, report_dir: Path, timeout_s: float
+) -> tuple[bool, dict]:
+    return run_check(steps, cwd, report_dir, timeout_s)
+
+
+def run_check(
+    steps: list[Step], cwd: Path, report_dir: Path, timeout_s: float | None = None
+) -> tuple[bool, dict]:
     start = time.perf_counter()
+    # No stale report: remove the previous one first, so a crash leaves no misleading PASS.
+    for name in ("check-latest.json", "check-latest.md"):
+        (report_dir / name).unlink(missing_ok=True)
     results = []
     for step in steps:
         print(f"▶ {step.name} ...", flush=True)
-        results.append(run_step(step, cwd))
+        results.append(run_step(step, cwd, timeout_s))
     report = {
         "timestamp": datetime.now(UTC).isoformat(timespec="seconds"),
         "git": git_info(cwd),
