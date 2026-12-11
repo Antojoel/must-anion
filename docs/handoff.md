@@ -2,6 +2,24 @@
 
 _Update at the end of every work session (human or agent). Newest state on top._
 
+## Current state — 2026-12-11, midday (day 2)
+
+- **Merged today:** P20 speaker mode via the browser's echo canceller (live: "Wait" stopped it
+  10/10 on laptop speakers, 0 self-interruptions in 5 answers; ADR 0018), E8 README (clone →
+  running in 3 commands), E7 one-page diagram (`docs/diagram.md`), D1 "What you used"
+  (`docs/what-you-used.md`), board acceptance criteria for every open task.
+- **In review:** D2 pitch script (`docs/pitch.md`), P21 wake verb forms ("Redwater analyzes …").
+- **Gate:** `make check` green on main (~700 tests, 42 evals). Everything pushed.
+- **How to demo:** `make run`, Chrome on http://127.0.0.1:8765, click 🎙 (laptop speakers) or use
+  earphones. Say "Redwater, explain …" (always understood); the PM persona answers long enough to
+  interrupt. Script and demo table: `docs/pitch.md`.
+
+## Next up
+1. Lead: rehearse with `docs/pitch.md`, then record the pitch (Loom) or give it live (D2).
+2. Lead: share the private repo with the Red Water team when asked (D3).
+3. Optional: P15 LLM hardening (claimed, not started; worktree exists), P18 voice follow-ups,
+   E9 path guard, E10 task.py hardening, P10 Raspberry Pi (needs AnyDesk access to Must's device).
+
 ## Current state — 2026-12-10, 23:00 (end of day 1)
 
 - **Merged and pushed today (evening):** P7 summary, P19 speaker mode (echo guard + Stop button,
@@ -11,7 +29,7 @@ _Update at the end of every work session (human or agent). Newest state on top._
 - **Interruption on laptop speakers:** measured that only an echo canceller fixes it; Chrome's
   works (ADR 0018). P20 builds it tomorrow. Today: earphones, or the Stop button on speakers.
 
-## Next up (2026-12-11)
+## Next up (planned on day 1)
 1. P20 — speaker mode via the browser's echo canceller (ADR 0018), live test with the lead.
 2. Board fixes: acceptance criteria for open tasks; P19 row wording; P18 += share `models/` across
    worktrees; E3 path `../must-anion-wt/`; D1–D3 owners; duplicate ADR numbers 0007 and 0016.
