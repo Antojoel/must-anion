@@ -94,6 +94,15 @@ def main(argv: list[str] | None = None) -> int:
     if not args.text and not args.mute:
         speaker_mode = pick_devices(args.mic, args.speaker, args.speaker_mode)
 
+    # Speaker mode through the browser (ADR 0018): the web page is the mic + speaker, so the
+    # browser's echo canceller removes Red Water's own voice. Off with REDWATER_BROWSER_AUDIO=0
+    # (then the P19 echo guard alone, on the Mac's mic and speaker).
+    page_audio = None
+    if speaker_mode and not args.no_web and os.getenv("REDWATER_BROWSER_AUDIO", "1") != "0":
+        from redwater.browser_audio import BrowserAudio
+
+        page_audio = BrowserAudio()
+
     voices = None
     if args.mute:
         tts = TextOnlyTTS()
@@ -101,7 +110,19 @@ def main(argv: list[str] | None = None) -> int:
         from redwater.tts_piper import PiperTTS
         from redwater.voices import VoiceManager
 
-        tts = PiperTTS(synthesiser=_NoVoiceYet())
+        if page_audio is not None:
+            from redwater.tts_piper import SoundDeviceSink
+
+            link = page_audio
+
+            def sink_factory(rate: int):
+                # The page plays it when it is connected; else the Mac's speaker, so a reply
+                # is never lost before someone clicks "Use this page as mic + speaker".
+                return link.sink(rate) if link.connected else SoundDeviceSink(rate)
+
+            tts = PiperTTS(synthesiser=_NoVoiceYet(), sink_factory=sink_factory)
+        else:
+            tts = PiperTTS(synthesiser=_NoVoiceYet())
         voices = VoiceManager(tts.set_synthesiser)
     log_path = session_log_path(ROOT)
     app = App(llm, tts, log_path=log_path)
@@ -123,9 +144,17 @@ def main(argv: list[str] | None = None) -> int:
             guard = EchoGuard(ratio=ratio_from_env())
             app.enable_speaker_mode(guard)
             tts.on_block = guard.note_playback
-            gate = guard.allows
+            # With the page as mic, the browser has already removed the echo: the loudness gate
+            # would compare a cleaned mic with the raw playback and block real people (live
+            # test 2026-12-11). Only the own-voice transcript filter stays as a second layer.
+            gate = None if page_audio is not None else guard.allows
         segmenter = Segmenter(SileroVAD(), stt, app.submit, background_stt=True, gate=gate)
-        mic = Microphone(segmenter)
+        if page_audio is not None:
+            from redwater.browser_audio import BrowserMic
+
+            mic = BrowserMic(page_audio, segmenter)
+        else:
+            mic = Microphone(segmenter)
 
     if voices is not None:
         engine = args.voice or os.getenv("REDWATER_TTS_ENGINE") or "kokoro"
@@ -143,7 +172,7 @@ def main(argv: list[str] | None = None) -> int:
     if not args.no_web:
         from redwater.web import WebUI
 
-        web = WebUI(app, port=args.port)
+        web = WebUI(app, port=args.port, audio=page_audio)
         web.start()
         if not args.no_browser:
             import webbrowser
@@ -153,6 +182,11 @@ def main(argv: list[str] | None = None) -> int:
         mic.start()
     if args.text:
         mode = "typing only"
+    elif page_audio is not None:
+        mode = (
+            "speaker mode · the web page is the mic + speaker: click 🎙 in the page "
+            "(until then: Mac speaker, no mic — only the Stop button / key S interrupt)"
+        )
     elif speaker_mode:
         mode = "listening · speaker mode (echo guard on)"
     else:

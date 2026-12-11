@@ -1,7 +1,7 @@
 # 0018 — Speaker mode: the browser's echo canceller does the mic and playback
 
 - **Date:** 2026-12-10
-- **Status:** proposed (build in P20 on 2026-12-11)
+- **Status:** accepted (built in P20, live-tested 2026-12-11)
 - **Decided by:** human (lead), after measurement
 
 ## Context
@@ -30,8 +30,34 @@ In speaker mode, the **web page is Red Water's mic and speaker**:
 3. Barge-in: the server's `stop` → page cuts playback at once (same `SpeechStarted` path); the
    Stop button and key S keep working.
 4. With headphones (speaker mode off), the Mac's own audio path is unchanged.
-5. The P19 guard and own-voice filter stay as a second layer (cheap, and they cover the first
-   seconds while the canceller converges).
+5. The P19 own-voice transcript filter stays as a second layer. The P19 **loudness gate is off**
+   in this mode: it compared the cleaned mic with the raw playback and blocked real voices
+   (first live test: no speech detected at all while Red Water talked).
+
+## Live test (2026-12-11, MacBook Pro speakers, Chrome, the lead's normal voice)
+- "Wait" during long PM answers: **2 of 2 stopped it** (8 s and 8 s into the answer).
+- Answers left alone: **0 self-interruptions** (3 answers played to the end).
+- Found and fixed on the way: STT drops the comma in "Redwater as a PM analyse …", which was not
+  a call; name + analyse / compare / propose / suggest / recap / "as a PM" now is.
+- **Acceptance run** (session `20261211-112041`, same setup, after the review fixes):
+  - **"Wait" stopped it 10 / 10** valid tries (target ≥ 9/10). Two more tries did not count:
+    the lead spoke before any audio played, so the reply was dropped unspoken (the existing
+    "don't talk over a human who is talking" rule), not a barge-in.
+  - **0 self-interruptions in 5** untouched answers (up to ~20 s each; target ≤ 1 in 10 — 5 run).
+  - Seen on the way: STT often drops commas and garbles "analyse" ("analyzes", "unless"), so some
+    "Redwater as a PM …" requests were not calls. "Redwater, explain …" was always understood.
+    Follow-up: accept verb forms ("analyzes") after the name.
+- How "finished" and stop latency work (review P20 #5): the page does not report back. The server
+  paces the audio itself (`BrowserSink`, at most `LEAD_S` = 250 ms ahead) and treats the reply as
+  finished when its own clock says the last block has played. The recorded `stop_ms` is the time
+  to mute plus a fixed `STOP_S` (30 ms) for the page to drop its queue, not a measurement in the page.
+- Until someone clicks 🎙 (or after the page's mic is idle 2 s), replies fall back to the Mac
+  speaker with no mic listening: then only the Stop button / key S interrupt. The terminal's mode
+  line says so (review P20 #6).
+- Wake-word change found in this test (review P20 #8, belongs with ADR 0016's wake rules): name
+  + "analyse" or + "as a PM/PO/secretary" followed by a comma or a request word is a call; verb-like
+  nouns ("recap feature", "compare view") and "as a PM tool" are not (eval
+  `wake_persona_and_verb_nouns_about_red_water_are_not_calls`).
 
 ## Alternatives considered
 - macOS voice processing — macOS-only, and failed on this Mac's device setup (see table).
