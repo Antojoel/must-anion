@@ -71,14 +71,24 @@ DEFAULT_STT_MODEL = "small.en"  # chosen by measurement on real voice (see ADR 0
 
 
 def default_device() -> str:
-    """Apple GPU (mps) on Apple Silicon Macs, CPU everywhere else (Raspberry Pi, Linux, Intel)."""
+    """NVIDIA GPU (cuda) when faster-whisper can use one (Linux/Windows), Apple GPU (mps) on Apple
+    Silicon Macs, CPU everywhere else (Raspberry Pi, Intel). `REDWATER_STT_DEVICE` overrides."""
     import platform
     import sys
 
     env = os.environ.get("REDWATER_STT_DEVICE")
     if env:
         return env
-    return "mps" if sys.platform == "darwin" and platform.machine() == "arm64" else "cpu"
+    if sys.platform == "darwin":
+        return "mps" if platform.machine() == "arm64" else "cpu"
+    try:
+        import ctranslate2
+
+        if ctranslate2.get_cuda_device_count() > 0:
+            return "cuda"
+    except Exception:  # no CUDA build or driver: CPU
+        pass
+    return "cpu"
 
 
 class WhisperTranscriber:
@@ -123,6 +133,24 @@ class WhisperTranscriber:
 
     def transcribe(self, audio: np.ndarray) -> str:
         self.load()
+        assert self._model is not None
+        try:
+            return self._run(audio)
+        except RuntimeError as err:
+            if self.device != "cuda":
+                raise
+            # CUDA libraries (cuDNN/cuBLAS) often fail only at the first transcription, not at
+            # load: fall back to the CPU once instead of losing every utterance (review P23 #4).
+            import logging
+
+            logging.getLogger(__name__).warning("STT on cuda failed (%s); using cpu", err)
+            from faster_whisper import WhisperModel
+
+            self.device = "cpu"
+            self._model = WhisperModel(self.model_size, device="cpu", compute_type="int8")
+            return self._run(audio)
+
+    def _run(self, audio: np.ndarray) -> str:
         assert self._model is not None
         segments, _ = self._model.transcribe(
             audio.astype(np.float32),

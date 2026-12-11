@@ -16,6 +16,7 @@ Env override (tests): REDWATER_CLAUDE_CMD (default: claude).
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import os
 import re
@@ -31,6 +32,16 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import task as taskmod  # noqa: E402  (sibling script)
+
+
+def kill_tree(pid: int) -> None:
+    """Kill a process and everything it started (P23: Windows has no process groups/killpg)."""
+    if sys.platform == "win32":
+        subprocess.run(["taskkill", "/F", "/T", "/PID", str(pid)], capture_output=True, check=False)
+        return
+    with contextlib.suppress(ProcessLookupError):
+        os.killpg(pid, signal.SIGKILL)
+
 
 RUNS = "docs/agent-runs"
 INDEX = "docs/reviews/INDEX.md"
@@ -273,10 +284,7 @@ def run_agent(
 
             def kill() -> None:
                 timed_out.set()
-                try:
-                    os.killpg(proc.pid, signal.SIGKILL)
-                except ProcessLookupError:
-                    pass
+                kill_tree(proc.pid)
 
             watchdog = threading.Timer(timeout_s, kill)
             watchdog.daemon = True

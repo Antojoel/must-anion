@@ -9,13 +9,27 @@ for a Raspberry Pi. Gemini is the only cloud part, and only as a fallback model.
 
 ## Run it (3 commands)
 
-You need a Mac with Apple Silicon, [uv](https://docs.astral.sh/uv/) and [Ollama](https://ollama.com).
+Works on macOS, Linux (incl. Raspberry Pi) and Windows, on CPU, NVIDIA GPU (CUDA) or Apple Silicon.
+You need [uv](https://docs.astral.sh/uv/) and [Ollama](https://ollama.com).
 
 ```bash
-make setup                 # Python 3.11 + dependencies (uv)
-ollama pull qwen3.5:4b     # the local model (~4 GB)
-make run                   # mic + voice + model; opens http://127.0.0.1:8765
+uv run python -m redwater.doctor --apply   # checks this machine, picks model / speech / voice, pulls the model
+make run                                    # mic + voice + model; opens http://127.0.0.1:8765
 ```
+
+The doctor shows what it found (OS, CPU, RAM, GPU, Ollama, mic and speaker), what it suggests and
+why, and the install command for anything missing on your OS. It writes only those settings to
+`.env`, keeps any value you already set, and never touches keys.
+
+| | Install the tools | Run |
+|---|---|---|
+| **macOS** | `brew install uv ollama` | `make run` |
+| **Linux / Raspberry Pi** | `curl -LsSf https://astral.sh/uv/install.sh \| sh`, `curl -fsSL https://ollama.com/install.sh \| sh`, `sudo apt install libportaudio2` | `make run` |
+| **Windows** (PowerShell) | `winget install astral-sh.uv Ollama.Ollama` | `uv run python -m redwater` |
+
+Without `make` (e.g. Windows): `uv sync` instead of `make setup`, `uv run python scripts/check.py`
+instead of `make check`, and `uv run python -m redwater` instead of `make run`. An NVIDIA GPU is
+used for speech-to-text when the CUDA libraries are installed; otherwise the CPU is used.
 
 The first `make run` downloads the speech-to-text model (Whisper `small.en`) and the voice (Kokoro).
 

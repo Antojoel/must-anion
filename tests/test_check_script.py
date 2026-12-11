@@ -193,3 +193,12 @@ def test_dirty_counts_untracked_files(tmp_path: Path) -> None:
     assert check.git_info(tmp_path)["dirty"] is False
     (tmp_path / "new.txt").write_text("b")
     assert check.git_info(tmp_path)["dirty"] is True
+
+
+def test_kill_tree_kills_a_process_group() -> None:
+    # P23: the timeout kill is one helper, so Windows can use taskkill instead of os.killpg.
+    import subprocess
+
+    proc = subprocess.Popen([PY, "-c", "import time; time.sleep(30)"], start_new_session=True)
+    check.kill_tree(proc.pid)
+    assert proc.wait(timeout=5) != 0
