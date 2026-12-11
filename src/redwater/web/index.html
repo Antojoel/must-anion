@@ -96,9 +96,13 @@
   .btn-ask.armed { background: var(--sun); color: #2a1c02; }
   .btn-quiet { background: var(--tide); border: 1px solid var(--shoal); padding: 9px; font-weight: 600; }
   .stage .hint { font-size: 12px; color: var(--mist); text-align: center; margin: auto 0 0; }
-  .keys { display: grid; grid-template-columns: auto 1fr auto 1fr; gap: 6px 8px; align-items: center; font-size: 12px; color: var(--mist); width: 100%; margin: 0; }
-  .keys dt { justify-self: end; }
-  .keys dd { margin: 0; }
+  .keys { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; width: 100%; }
+  .key { display: flex; align-items: center; gap: 8px; background: transparent; border: 1px solid var(--shoal);
+         border-radius: 9px; padding: 6px 8px; font-size: 13px; color: var(--mist); text-align: left;
+         transition: background .15s, color .15s, border-color .15s; }
+  .key:hover { background: var(--tide); color: var(--foam); border-color: #2a5272; }
+  .key:active { transform: scale(.97); }
+  .key.hit { background: var(--tide); color: var(--foam); border-color: var(--sun); }
 
   /* ---- transcript ---- */
   section.meeting { display: flex; flex-direction: column; min-height: 0; }
@@ -198,11 +202,14 @@
       <button type="button" class="btn-quiet" id="summarise" title="Red Water summarises the meeting (key: M)">Summary</button>
     </div>
     <p class="hint">Say “Red Water, …” to call it. Talk over it to stop it.</p>
-    <dl class="keys" aria-label="Keyboard keys (when not typing)">
-      <dt><kbd>A</kbd></dt><dd>approve</dd><dt><kbd>S</kbd></dt><dd>stop</dd>
-      <dt><kbd>R</kbd></dt><dd>reject</dd><dt><kbd>M</kbd></dt><dd>summary</dd>
-      <dt><kbd>U</kbd></dt><dd>undo</dd><dt><kbd>/</kbd></dt><dd>type</dd>
-    </dl>
+    <div class="keys" role="group" aria-label="Shortcuts: click, or press the key when not typing">
+      <button type="button" class="key" data-key="a" title="Approve the waiting action (key A)"><kbd>A</kbd>Approve</button>
+      <button type="button" class="key" data-key="s" title="Stop Red Water talking (key S)"><kbd>S</kbd>Stop</button>
+      <button type="button" class="key" data-key="r" title="Reject the waiting action (key R)"><kbd>R</kbd>Reject</button>
+      <button type="button" class="key" data-key="m" title="Summarise the meeting (key M)"><kbd>M</kbd>Summary</button>
+      <button type="button" class="key" data-key="u" title="Undo the last action (key U)"><kbd>U</kbd>Undo</button>
+      <button type="button" class="key" data-key="/" title="Type to the meeting (key /)"><kbd>/</kbd>Type</button>
+    </div>
   </section>
 
   <section class="meeting" aria-label="Meeting transcript">
@@ -458,15 +465,27 @@ $("composer").addEventListener("submit", (e) => {
 });
 $("ask").onclick = () => { send({ cmd: "button" }); $("say").focus(); };
 
+// One action per shortcut: the key and its button do exactly the same thing (P25).
+const SHORTCUTS = {
+  a: () => send({ cmd: "approve" }),
+  r: () => send({ cmd: "reject" }),
+  u: () => send({ cmd: "undo" }),
+  m: () => send({ cmd: "summary" }),
+  s: () => send({ cmd: "stop" }),
+  "/": () => $("say").focus(),
+};
+function shortcut(k) {
+  const run = SHORTCUTS[k];
+  if (!run) return false;
+  run();
+  const btn = document.querySelector(`.key[data-key="${CSS.escape(k)}"]`);  // show which one fired
+  if (btn) { btn.classList.add("hit"); setTimeout(() => btn.classList.remove("hit"), 250); }
+  return true;
+}
+document.querySelectorAll(".key").forEach((b) => { b.onclick = () => shortcut(b.dataset.key); });
 document.addEventListener("keydown", (e) => {
-  if (e.target.tagName === "INPUT" || e.metaKey || e.ctrlKey || e.altKey) return;
-  const k = e.key.toLowerCase();
-  if (k === "a") send({ cmd: "approve" });
-  else if (k === "r") send({ cmd: "reject" });
-  else if (k === "u") send({ cmd: "undo" });
-  else if (k === "m") send({ cmd: "summary" });
-  else if (k === "s") send({ cmd: "stop" });
-  else if (k === "/") { e.preventDefault(); $("say").focus(); }
+  if (e.target.tagName === "INPUT" || e.target.tagName === "SELECT" || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (shortcut(e.key.toLowerCase())) e.preventDefault();
 });
 
 // ----- Speaker mode through the browser (ADR 0018): this page is the mic and the speaker.
