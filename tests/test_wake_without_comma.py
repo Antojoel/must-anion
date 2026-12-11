@@ -35,7 +35,9 @@ def test_name_without_comma_before_a_request(text: str, called: bool) -> None:
     [
         # P21: verb forms STT produced in the P20 acceptance run
         ("Redwater as a PM analyzes risk of shipping the beta on Friday.", True),
-        ("Redwater analyse the risks of shipping on Friday", True),
+        ("Redwater analyses the risks of shipping on Friday", True),
+        ("Redwater as a PM analyses the risk", True),
+        ("Redwater analyse the plan", True),
         ("Red Water analysing the plan, please", True),
         ("Red Water analyzed the data yesterday.", False),  # past tense: talk about it
         ("Red Water analyses are due Friday.", False),  # plural noun (review P21)
