@@ -16,7 +16,7 @@ Every task needs acceptance criteria in the **Acceptance criteria** section at t
 | E5 | Eval harness skeleton (`evals/`) with fakes for STT/LLM/TTS | lead | done | task/E5-eval-harness (merged) |
 | E6 | Overnight run script (headless) + morning report in `reports/` | builder | done | task/E6-overnight-run-script (merged) |
 | E7 | One-page setup diagram | builder | review | task/E7-one-page-setup |
-| E8 | README handoff: clone → running in ≤3 commands | builder | review | task/E8-readme-handoff-clone |
+| E8 | README handoff: clone → running in ≤3 commands | builder | done | task/E8-readme-handoff-clone (merged) |
 | E9 | Path-guard hook: enforce each role's allowed paths (found in E2); add "Files you may change" to builder.md (review E2 #8) | | todo | |
 | E10 | task.py hardening: auto `merge --abort` on crash/Ctrl-C or missing uv/make; `list` test checks branch; flush output; `start` hint suggests `claude --agent` only for real roles (review E3 notes A–B); agent.py: refuse non-planner runs without a worktree, Ctrl-C keeps a transcript, failure-path tests (review E12 #2,#4,#6); asr_bench: numeric clip sort past 99, label actual device after fallback (review P1) | | todo | |
 | E11 | check.py hardening: per-step timeout, no stale report on crash, pytest-pasteable failure ids, dirty flag counts untracked (review E4 #1–4; #1–2 before E6) | builder | done | task/E11-check-py-hardening (merged) |
