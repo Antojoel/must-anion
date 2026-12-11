@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -116,7 +117,19 @@ def test_default_model_and_device(monkeypatch) -> None:
 
     monkeypatch.delenv("REDWATER_STT_DEVICE")
     monkeypatch.setattr("sys.platform", "linux")
-    assert default_device() == "cpu"  # Raspberry Pi / Linux
+    import types
+
+    def fake_ct2(count):
+        mod = types.ModuleType("ctranslate2")
+        mod.get_cuda_device_count = lambda: count
+        return mod
+
+    monkeypatch.setitem(sys.modules, "ctranslate2", fake_ct2(0))
+    assert default_device() == "cpu"  # Raspberry Pi / Linux without a GPU
+    monkeypatch.setitem(sys.modules, "ctranslate2", fake_ct2(1))
+    assert default_device() == "cuda"  # NVIDIA GPU usable (P23)
+    monkeypatch.setitem(sys.modules, "ctranslate2", None)  # import fails: CPU
+    assert default_device() == "cpu"
 
 
 def test_recording_never_overwrites_earlier_clips(tmp_path: Path) -> None:
@@ -159,3 +172,27 @@ def test_default_device_on_apple_silicon(monkeypatch) -> None:
     monkeypatch.setattr("sys.platform", "darwin")
     monkeypatch.setattr("platform.machine", lambda: "arm64")
     assert default_device() == "mps"
+
+
+def test_cuda_failure_at_first_transcription_falls_back_to_cpu(monkeypatch) -> None:
+    # Review P23 #4: missing cuDNN often fails at transcribe, not at load.
+    import types
+
+    from redwater import audio_in
+
+    class Broken:
+        def transcribe(self, *a, **k):
+            raise RuntimeError("Library cublas64_12.dll is not found")
+
+    class Works:
+        def __init__(self, *a, **k):
+            self.device = k.get("device")
+
+        def transcribe(self, *a, **k):
+            return [types.SimpleNamespace(text=" hello ")], None
+
+    monkeypatch.setitem(sys.modules, "faster_whisper", types.SimpleNamespace(WhisperModel=Works))
+    tr = audio_in.WhisperTranscriber(device="cuda")
+    tr._model = Broken()
+    assert tr.transcribe(np.zeros(1600, dtype=np.float32)) == "hello"
+    assert tr.device == "cpu"

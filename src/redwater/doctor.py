@@ -242,9 +242,15 @@ def merge_env(
 
 
 def apply(m: Machine, suggestions: list[Suggestion], env_path: Path, force: bool) -> None:
-    source = env_path if env_path.exists() else ROOT / ".env.example"
-    text = source.read_text() if source.exists() else ""
-    new, changed, kept = merge_env(text, {s.key: s.value for s in suggestions}, force)
+    values = {s.key: s.value for s in suggestions}
+    if env_path.exists():
+        new, changed, kept = merge_env(env_path.read_text(), values, force)
+    else:
+        # First run: start from the documented template, but its defaults are not the user's
+        # values, so the suggestions replace them (review P23 #1).
+        template = ROOT / ".env.example"
+        text = template.read_text() if template.exists() else ""
+        new, changed, kept = merge_env(text, values, force=True)
     env_path.write_text(new)
     print(
         f"\nWrote {env_path.name}: set {', '.join(changed) or 'nothing'}"

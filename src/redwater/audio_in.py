@@ -134,6 +134,24 @@ class WhisperTranscriber:
     def transcribe(self, audio: np.ndarray) -> str:
         self.load()
         assert self._model is not None
+        try:
+            return self._run(audio)
+        except RuntimeError as err:
+            if self.device != "cuda":
+                raise
+            # CUDA libraries (cuDNN/cuBLAS) often fail only at the first transcription, not at
+            # load: fall back to the CPU once instead of losing every utterance (review P23 #4).
+            import logging
+
+            logging.getLogger(__name__).warning("STT on cuda failed (%s); using cpu", err)
+            from faster_whisper import WhisperModel
+
+            self.device = "cpu"
+            self._model = WhisperModel(self.model_size, device="cpu", compute_type="int8")
+            return self._run(audio)
+
+    def _run(self, audio: np.ndarray) -> str:
+        assert self._model is not None
         segments, _ = self._model.transcribe(
             audio.astype(np.float32),
             language=self.language,

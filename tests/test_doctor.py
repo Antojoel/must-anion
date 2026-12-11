@@ -154,3 +154,42 @@ def test_report_and_detect_run_on_this_machine() -> None:
     m = doctor.detect()  # real probes: must not crash whatever is (not) installed
     text = doctor.report(m, suggest(m))
     assert "Suggested settings:" in text and m.os in text
+
+
+def test_first_apply_replaces_template_defaults(tmp_path, monkeypatch) -> None:
+    # Review P23 #1: with no .env yet, the template's small.en must not count as the user's value.
+    monkeypatch.setattr(doctor.subprocess, "run", lambda *a, **k: None)
+    env = tmp_path / ".env"
+    pi = machine(arch="aarch64", raspberry_pi=True, cores=4, ram_gb=4, ollama_running=False)
+    doctor.apply(pi, suggest(pi), env, force=False)
+    text = env.read_text()
+    assert "REDWATER_STT_MODEL=base.en" in text and "REDWATER_TTS_ENGINE=piper" in text
+    assert "GEMINI_API_KEY=" in text  # the rest of the template is kept, empty
+
+
+def test_windows_ram_probe_and_kill_use_windows_calls(monkeypatch) -> None:
+    # Windows branches, run with a faked platform (no Windows machine in the loop).
+    import importlib.util
+    import sys
+    import types
+
+    monkeypatch.setattr(sys, "platform", "win32")
+    calls = []
+
+    class Kernel:
+        def GlobalMemoryStatusEx(self, ref):  # noqa: N802 (Windows API name)
+            ref._obj.total = 16 * 2**30
+            calls.append("mem")
+
+    monkeypatch.setattr("ctypes.windll", types.SimpleNamespace(kernel32=Kernel()), raising=False)
+    assert round(doctor._ram_gb()) == 16 and calls == ["mem"]
+
+    script = doctor.ROOT / "scripts" / "check.py"
+    spec = importlib.util.spec_from_file_location("check_win", script)
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules["check_win"] = mod
+    spec.loader.exec_module(mod)
+    ran = []
+    monkeypatch.setattr(mod.subprocess, "run", lambda cmd, **k: ran.append(cmd))
+    mod.kill_tree(1234)
+    assert ran == [["taskkill", "/F", "/T", "/PID", "1234"]]
