@@ -7,15 +7,15 @@ subscription, not billed separately.
 | Group | Tool / API | Plan | What I used it for | Rough cost |
 |---|---|---|---|---|
 | Top-tier plans | — | — | Not needed: everything below fit a Pro subscription and free local models | — |
-| Cost-efficient plans | **Claude Code**, Claude Opus | Claude Pro | Lead session that drove the work. Reviewer agent: independent APPROVE / CHANGES verdicts (38 review runs) | Pro subscription; reviews ≈ $15 API-equivalent |
+| Cost-efficient plans | **Claude Code**, Claude Opus | Claude Pro | Lead session that drove the work. Reviewer agent: independent APPROVE / CHANGES verdicts (46 review runs, 38 with cost records) | Pro subscription; reviews ≈ $15 API-equivalent |
 | Cost-efficient plans | **Claude Code**, Claude Sonnet | Claude Pro (same) | Builder agents writing code and tests in their own worktrees (11 runs), incl. the overnight run | ≈ $5 API-equivalent |
-| Cost-efficient plans | **Overnight run** (`make overnight`, Claude Code headless) | Claude Pro (same) | Unattended build → review → check. It made P8 and P13 ready, then stopped at the Pro plan's 5-hour usage limit | ≈ $2.50 of the above |
-| Cost-efficient plans | **Google Gemini API**, `gemini-3.5-flash-lite` | Free tier | Fallback model when the local one fails or is missing; one engine in the `make asr` comparison | ≈ $0 |
+| Cost-efficient plans | **Overnight run** (`make overnight`, Claude Code headless) | Claude Pro (same) | Unattended build → review → check. It made P8 and P13 ready, then stopped at the Pro plan's 5-hour usage limit | ≈ $2.50–2.80, part of the two rows above (builder + reviewer) |
+| Free / local | **Google Gemini API**, `gemini-3.5-flash-lite` | Free tier (cloud) | Fallback model when the local one fails or is missing; one engine in the `make asr` comparison | ≈ $0 |
 | Free / local | **Ollama** + `qwen3.5:4b` | Free | Red Water's model (Secretary + PM/PO personas). Picked by `make llm`: 11/12 cases, p50 865 ms | $0 |
 | Free / local | **faster-whisper** `small.en` + **Silero VAD** | Free | Speech-to-text and voice activity. Picked by `make asr`: 19% word error vs 44% for `base` | $0 |
 | Free / local | **Kokoro-82M** (kokoro-onnx), **Piper** | Free | Red Water's voice. Kokoro sounds natural; Piper is fastest (for a Pi) | $0 |
 | Free / local | **Chrome** (WebRTC echo cancellation) | Free | Speaker mode: the page is the mic + speaker, so Red Water does not hear itself (ADR 0018) | $0 |
-| Free / local | Python 3.11, **uv**, **ruff**, **pytest**, git worktrees, GitHub (private repo) | Free | Packaging, lint/format, ~700 tests + 42 evals behind `make check`, one worktree per task | $0 |
+| Free / local | Python 3.11, **uv**, **ruff**, **pytest**, git worktrees, GitHub (private repo) | Free | Packaging, lint/format, about 670 tests + 41 evals behind `make check`, one worktree per task | $0 |
 
 **Total, roughly:** a Claude Pro subscription. About $20 of agent work at API prices, and the product costs nothing to run.
 
