@@ -11,6 +11,11 @@ a browser must come from this page's own Origin, and commands must be JSON.
                        {"cmd": "button"} | {"cmd": "stop"} | {"cmd": "summary"}
                        {"cmd": "say", "text": "..."}
                        {"cmd": "voice", "engine": "kokoro"|"piper", "voice"?: id, "preview"?: bool}
+
+Speaker mode through the browser (ADR 0018), only when `audio` is given:
+    GET  /audio        text/event-stream: TTS blocks to play, stop, end (browser_audio.py)
+    POST /api/mic      16 kHz mono int16 PCM from the page (application/octet-stream);
+                       needs this page's Origin, like every POST from a browser
 """
 
 from __future__ import annotations
@@ -24,6 +29,7 @@ from pathlib import Path
 from typing import Any
 
 from redwater.app import App
+from redwater.browser_audio import MAX_MIC_BYTES, BrowserAudio
 from redwater.core import (
     Approve,
     ButtonPressed,
@@ -73,8 +79,15 @@ def command_to_event(body: dict[str, Any]) -> Event | None:
 
 
 class WebUI:
-    def __init__(self, app: App, host: str = "127.0.0.1", port: int = 8765) -> None:
+    def __init__(
+        self,
+        app: App,
+        host: str = "127.0.0.1",
+        port: int = 8765,
+        audio: BrowserAudio | None = None,
+    ) -> None:
         self.app = app
+        self.audio = audio
         self.host = host
         self.port = port
         self._history: deque[dict[str, Any]] = deque(maxlen=HISTORY)
@@ -142,6 +155,8 @@ class WebUI:
                     self.wfile.write(body)
                 elif self.path == "/events":
                     self._stream()
+                elif self.path == "/audio" and ui.audio is not None:
+                    self._audio_stream(ui.audio)
                 else:
                     self.send_error(404)
 
@@ -153,7 +168,14 @@ class WebUI:
                 client, history = ui._connect()
                 try:
                     snapshot = ui.app.latest_snapshot  # made on the core thread: no race
-                    self._send({**snapshot, "type": "snapshot", "history": history})
+                    self._send(
+                        {
+                            **snapshot,
+                            "type": "snapshot",
+                            "history": history,
+                            "browser_audio": ui.audio is not None,
+                        }
+                    )
                     while True:
                         try:
                             message = client.get(timeout=15)
@@ -169,12 +191,58 @@ class WebUI:
                 finally:
                     ui._disconnect(client)
 
+            def _audio_stream(self, audio: BrowserAudio) -> None:
+                self.send_response(200)
+                self.send_header("Content-Type", "text/event-stream")
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                client = audio.connect()
+                try:
+                    self._send({"type": "hello"})
+                    while True:
+                        try:
+                            message = client.get(timeout=15)
+                        except queue.Empty:
+                            self.wfile.write(b": ping\n\n")
+                            self.wfile.flush()
+                            continue
+                        if message is None:
+                            return
+                        self._send(message)
+                except (BrokenPipeError, ConnectionResetError, OSError):
+                    pass
+                finally:
+                    audio.disconnect(client)
+
+            def _mic(self, audio: BrowserAudio) -> None:
+                if self.headers.get("Origin") not in ui.allowed_origins():
+                    self.send_error(403, "wrong origin")  # only this page may be the mic
+                    return
+                content_type = (self.headers.get("Content-Type") or "").split(";")[0].strip()
+                if content_type != "application/octet-stream":
+                    self.send_error(415, "send raw PCM")
+                    return
+                try:
+                    length = int(self.headers.get("Content-Length") or "")
+                except ValueError:
+                    self.send_error(411, "Content-Length required")
+                    return
+                if not 0 < length <= MAX_MIC_BYTES:
+                    self.send_error(413)
+                    return
+                audio.feed_mic(self.rfile.read(length))
+                self.send_response(204)
+                self.end_headers()
+
             def _send(self, message: dict[str, Any]) -> None:
                 self.wfile.write(f"data: {json.dumps(message)}\n\n".encode())
                 self.wfile.flush()
 
             def do_POST(self) -> None:
                 if not self._host_ok():
+                    return
+                if self.path == "/api/mic" and ui.audio is not None:
+                    self._mic(ui.audio)
                     return
                 if self.path != "/api/command":
                     self.send_error(404)
