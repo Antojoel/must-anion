@@ -112,7 +112,12 @@ _REQUEST_WORDS = (
     r"give|tell|create|add|summari[sz]e|remind|explain|draft|send|"
     # STT often drops the comma after the name (live test 2026-12-11): "Redwater analyse ..."
     # Only verbs that are never nouns here ("Red Water recap feature" stays silent: review P20 #3).
-    r"analy[sz]e"
+    # Verb forms too: STT writes "analyzes" / "analysing" (P20 acceptance run). Not the nouns
+    # "analysis" / "analyses" (plural), nor "analysing tool" (review P21).
+    r"analy[sz]e|analyzes|"
+    # "analyses" is also the plural noun: a call only when an object follows (review P21 round 2)
+    r"analyses(?=\s+(?:the|this|that|these|those|our|my|your|their|risks?|plans?|data|options?)\b)|"
+    r"analy[sz]ing(?!\s+(?:tool|feature|capability|engine|pipeline|module)s?\b)"
 )
 # "Redwater as a PM, ..." / "Redwater as a PM analyse ...": a persona, then a comma or a request.
 # "Red Water as a PM tool would save us time" is talk about Red Water (review P20 #3).

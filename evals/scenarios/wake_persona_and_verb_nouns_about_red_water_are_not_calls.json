@@ -27,6 +27,21 @@
       "type": "heard",
       "speaker": "b",
       "text": "Red Water analysis is due Friday."
+    },
+    {
+      "type": "heard",
+      "speaker": "c",
+      "text": "Red Water analyst team is busy."
+    },
+    {
+      "type": "heard",
+      "speaker": "a",
+      "text": "Red Water analyses are due Friday."
+    },
+    {
+      "type": "heard",
+      "speaker": "b",
+      "text": "Red Water analysing tool is slow."
     }
   ],
   "expect": {
