@@ -360,3 +360,22 @@ def test_mic_frames_keep_their_order_across_threads() -> None:
         time.sleep(0.01)
     mic.stop()
     assert [round(float(f[0]) * 32768) for f in seg.frames] == list(range(200))
+
+
+@pytest.mark.parametrize(
+    "text, called",
+    [
+        # P21: verb forms STT produced in the P20 acceptance run
+        ("Redwater as a PM analyzes risk of shipping the beta on Friday.", True),
+        ("Redwater analyses the risks of shipping on Friday", True),
+        ("Red Water analysing the plan, please", True),
+        ("Red Water analyzed the data yesterday.", False),  # past tense: talk about it
+        ("Red Water analysis is due Friday.", False),
+        ("Red Water analyst team is busy.", False),
+        ("Red Water as a PM tool would save us time.", False),
+    ],
+)
+def test_name_then_analyse_verb_forms(text: str, called: bool) -> None:
+    from redwater.core import strip_wake
+
+    assert (strip_wake(text) is not None) is called

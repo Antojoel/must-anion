@@ -27,6 +27,11 @@
       "type": "heard",
       "speaker": "b",
       "text": "Red Water analysis is due Friday."
+    },
+    {
+      "type": "heard",
+      "speaker": "c",
+      "text": "Red Water analyst team is busy."
     }
   ],
   "expect": {
