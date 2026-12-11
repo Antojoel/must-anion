@@ -17,7 +17,7 @@ repo on the day: `docs/worklog.md`, `docs/reviews/INDEX.md`, `make metrics`.
 - **Shared context lives in the repo, not in chat:** `CLAUDE.md` holds the rules for humans and
   agents; `docs/tasks.md` is the board with acceptance criteria; `docs/decisions/` holds 20 decision records (ADRs);
   `docs/handoff.md` says where we are. A teammate or a new agent reads the same files I do.
-- **Self-checking:** `make check` (lint, format, ~700 tests, 42 evals) is the gate for every
+- **Self-checking:** `make check` (lint, format, about 700 tests, 42 evals on main after P20) is the gate for every
   hand-off and merge. The three invariants are evals (`evals/scenarios/`), so a change that breaks
   "speaks only when called" fails the gate.
 - **Independent review:** `scripts/task.py merge` refuses to merge without an APPROVE in
@@ -49,8 +49,8 @@ and `make check` output.
    - macOS voice processing: wouldn't start on this Mac
    - **the browser's own echo canceller:** echo dropped from 0.20 to ~0.00.
 
-   Making the web page the mic and speaker gave **10 of 10 "Wait" stops on laptop speakers** and no
-   self-interruptions (ADR 0018). Measure first, then decide.
+   Making the web page the mic and speaker gave **10 of 10 "Wait" stops on laptop speakers** and 0
+   self-interruptions in 5 answers (P20 acceptance run, ADR 0018). Measure first, then decide.
 3. **The overnight run hit the plan's limit.** On Claude Pro, the agents share a 5-hour usage window
    with me. The run made two tasks ready, then waited for the reset. Lesson: size the queue to the plan.
 4. **Speech-to-text drops commas.** "Redwater as a PM analyse…" sometimes isn't a call. I made the
@@ -74,8 +74,9 @@ Laptop speakers. Chrome is open on http://127.0.0.1:8765 and 🎙 is clicked. Te
 If the mic misbehaves, type the same lines in the page; the rules are the same.
 
 ## 9:15 – Close (45 s)
-- "Measurements: replies start in about 1.4 s (p50), wake accuracy is 100% on 17 scenarios, and
-  all 42 evals pass."
+- "Measurements: the reply is ready about 1.4 s after the transcript (p50 over 21 replies;
+  speech-to-text and the voice are not included), wake accuracy is 100% on 17 scenarios, and all
+  42 evals pass." (README, Measurements)
 - "It all runs locally on a Pro subscription plus free models, about $20 of agent work at API
   prices (`docs/what-you-used.md`). It's built to fit a Raspberry Pi, though I haven't had one to test on yet."
 - "What's next: the Pi, a wake-word rule that handles garbled transcripts better, and longer
@@ -83,7 +84,7 @@ If the mic misbehaves, type the same lines in the page; the rules are the same.
 
 ## Q&A notes
 - **Why not one big agent?** Separate roles and models are cheaper (Sonnet builds) and safer
-  (Opus reviews independently, in a separate run with read-only tools).
+  (Opus reviews independently, in a separate run with no Edit tool, allowed to write only its review file; E9 would enforce that with a hook).
 - **How do agents avoid conflicts?** One worktree per task, and the board changes only through
   `scripts/task.py` on `main`.
 - **What stops an agent going rogue overnight?** Blocked commands (push, merge, rebase, reset),
