@@ -1,7 +1,7 @@
 # 0018 — Speaker mode: the browser's echo canceller does the mic and playback
 
 - **Date:** 2026-12-10
-- **Status:** proposed (build in P20 on 2026-12-11)
+- **Status:** accepted (built in P20, live-tested 2026-12-11)
 - **Decided by:** human (lead), after measurement
 
 ## Context
@@ -30,8 +30,16 @@ In speaker mode, the **web page is Red Water's mic and speaker**:
 3. Barge-in: the server's `stop` → page cuts playback at once (same `SpeechStarted` path); the
    Stop button and key S keep working.
 4. With headphones (speaker mode off), the Mac's own audio path is unchanged.
-5. The P19 guard and own-voice filter stay as a second layer (cheap, and they cover the first
-   seconds while the canceller converges).
+5. The P19 own-voice transcript filter stays as a second layer. The P19 **loudness gate is off**
+   in this mode: it compared the cleaned mic with the raw playback and blocked real voices
+   (first live test: no speech detected at all while Red Water talked).
+
+## Live test (2026-12-11, MacBook Pro speakers, Chrome, the lead's normal voice)
+- "Wait" during long PM answers: **2 of 2 stopped it** (8 s and 8 s into the answer).
+- Answers left alone: **0 self-interruptions** (3 answers played to the end).
+- Found and fixed on the way: STT drops the comma in "Redwater as a PM analyse …", which was not
+  a call; name + analyse / compare / propose / suggest / recap / "as a PM" now is.
+- Not yet measured: the ≥ 9/10 target over a longer run; stop latency on the page.
 
 ## Alternatives considered
 - macOS voice processing — macOS-only, and failed on this Mac's device setup (see table).
