@@ -26,7 +26,9 @@ The first `make run` downloads the speech-to-text model (Whisper `small.en`) and
   `uv run python -m redwater --text --mute --offline`. Type the meeting, and the replies appear on screen.
 
 Optional: copy `.env.example` to `.env` and add a `GEMINI_API_KEY` to use Gemini as the fallback
-when the local model fails. Never commit `.env`.
+when the local model fails. Never commit `.env`. Every other setting (`REDWATER_LOCAL_MODEL`,
+`OLLAMA_HOST`, `REDWATER_STT_MODEL`, `REDWATER_TTS_ENGINE`, `REDWATER_KOKORO_VOICE`, …) is
+documented in `.env.example`; empty means the default.
 
 ## Try it
 
@@ -48,7 +50,7 @@ On 2026-12-11, from 9 live sessions:
 | Measurement | Value |
 |---|---|
 | Reply latency (transcript → reply ready) | p50 1.4 s · p95 3.4 s (n=21) |
-| Stop when interrupted (stop → silent) | ~50 ms with earphones (P19 live test); speaker mode: see ADR 0018 |
+| Stop when interrupted (stop → silent) | p50 30 ms (n=2; 3 more interruptions not timed); speaker mode: see ADR 0018 |
 | Wake accuracy (scripted wake scenarios) | 100% (17/17) |
 | Evals (invariants as scenarios) | 100% (41/41) |
 
@@ -76,7 +78,8 @@ lead (human) ── goals, approves, merges
   and [`docs/reviews/INDEX.md`](docs/reviews/INDEX.md) lists every review round (CHANGES → APPROVE).
 - **Tasks:** `scripts/task.py start <ID>` claims a task and creates its branch and worktree.
   `scripts/task.py merge <ID>` merges only if the last review says APPROVE and `make check` passes on the result.
-- **Agents:** `scripts/agent.py run <role> <ID> "<prompt>"` runs a role and records the run.
+- **Agents:** `scripts/agent.py run <role> <ID> "<prompt>"` runs a role and records the run. A review:
+  `scripts/agent.py run reviewer <ID> "Review <ID>"` writes its verdict to `docs/reviews/<ID>.md`.
 - **Overnight:** `make overnight` works through [`docs/overnight-queue.md`](docs/overnight-queue.md)
   unattended (build → review → check, with a time and money cap) and never merges or pushes. The
   morning report is in `reports/overnight-latest.md`.
