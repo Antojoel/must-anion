@@ -46,6 +46,7 @@ Every task needs acceptance criteria in the **Acceptance criteria** section at t
 | P18 | Voice follow-ups (review P17): checksum + .part cleanup for the Kokoro download, startup Piper-fallback test, measured Piper latency in ADR 0014; share `models/` across task worktrees (each new worktree re-downloaded Kokoro, live 2026-12-10) | | todo | |
 | P19 | Speaker mode (no headphones): Red Water must not hear itself — echo guard (loudness gate learned from the playback; real echo cancellation moved to P20), Stop button, drop transcripts that repeat what it just said, barge-in needs real human speech over the echo; live test on laptop speakers | builder | done | task/P19-speaker-mode-no (merged) |
 | P20 | Speaker mode with real echo cancellation — **browser as mic + speaker** (ADR 0018): page captures the mic with Chrome's echo canceller and streams 16 kHz to the server; TTS blocks play in the same tab; stop cuts page playback; headphone path unchanged; P19 guard kept as second layer. Measured 2026-12-10: echo median 0.20 → 0.0000, 'Wait' 5–6× the residual | builder | done | task/P20-speaker-mode-with (merged) |
+| P21 | Wake: verb forms after the name without a comma ('Redwater as a PM analyzes …', 'Redwater analysing …'), found in the P20 acceptance run; no new false calls (evals) | | todo | |
 
 ## Deliverables
 
@@ -105,6 +106,11 @@ The overnight queue (`docs/overnight-queue.md`) carries the scope of each queued
 ### D3 — Repo access
 - Repo stays private; no secrets in history (`git log -p | grep` for keys clean); access shared with
   the Red Water team when they ask.
+
+### P21 — Wake: verb forms after the name
+- "Redwater analyzes / analyses / analysing …" and "Redwater as a PM analyzes …" without a comma are
+  calls; "Red Water analysis …", "Red Water as a PM tool …" stay silent (unit tests + eval).
+- `make check` passes.
 
 ### P20 — Speaker mode via the browser's echo canceller (ADR 0018)
 - Speaker mode on: the web page is the audio device. Mic via `getUserMedia` with
