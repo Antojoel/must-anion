@@ -395,6 +395,27 @@ document.addEventListener("keydown", (e) => {
 // The mic is opened with the browser's echo canceller; Red Water's voice is played by this
 // same page, so the canceller knows exactly what to remove from the mic.
 const pageAudio = { ctx: null, next: 0, sources: new Set(), es: null, stream: null };
+// One mic POST at a time, so the server gets the audio in order (review P20 #4); chunks that
+// pile up meanwhile go together in the next POST.
+const micQueue = [];
+let micSending = false;
+async function sendMic() {
+  if (micSending || !micQueue.length) return;
+  micSending = true;
+  const chunks = micQueue.splice(0, 12);  // at most ~0.8 s per POST
+  const body = new Int16Array(chunks.reduce((a, c) => a + c.length, 0));
+  let o = 0; for (const c of chunks) { body.set(c, o); o += c.length; }
+  try {
+    await fetch("/api/mic", { method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: body.buffer });
+  } catch (e) { /* server restarting: drop, the page reconnects */ }
+  micSending = false;
+  sendMic();
+}
+function pageAudioState(on) {
+  const btn = $("pageaudio");
+  btn.classList.toggle("on", on);
+  btn.textContent = on ? "🎙 This page is the mic + speaker" : "🎙 Reconnecting mic + speaker…";
+}
 
 function pageAudioPlay(msg) {
   const ctx = pageAudio.ctx;
@@ -440,24 +461,21 @@ async function startPageAudio() {
       const i = Math.floor(pos), f = pos - i;
       const v = i + 1 < x.length ? x[i] * (1 - f) + x[i + 1] * f : x[i];
       out[n++] = Math.max(-32768, Math.min(32767, Math.round(v * 32767)));
-      if (n === out.length) {
-        fetch("/api/mic", { method: "POST", headers: { "Content-Type": "application/octet-stream" },
-          body: out.buffer }).catch(() => {});
-        out = new Int16Array(1024); n = 0;
-      }
+      if (n === out.length) { micQueue.push(out); out = new Int16Array(1024); n = 0; sendMic(); }
     }
     pos -= x.length;
   };
   const mute = ctx.createGain(); mute.gain.value = 0;   // keeps the processor running, silent
   src.connect(proc); proc.connect(mute); mute.connect(ctx.destination);
   pageAudio.es = new EventSource("/audio");
+  pageAudio.es.onopen = () => pageAudioState(true);
+  pageAudio.es.onerror = () => { pageAudioStop(); pageAudioState(false); };  // review P20 #7
   pageAudio.es.onmessage = (e) => {
     const msg = JSON.parse(e.data);
     if (msg.type === "play") pageAudioPlay(msg);
     else if (msg.type === "stop") pageAudioStop();
   };
-  btn.classList.add("on");
-  btn.textContent = "🎙 This page is the mic + speaker";
+  pageAudioState(true);
   toast("Speaker mode: this page is listening (echo cancellation on)");
 }
 $("pageaudio").onclick = startPageAudio;

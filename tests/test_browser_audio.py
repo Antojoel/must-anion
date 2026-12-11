@@ -313,15 +313,50 @@ def test_without_speaker_mode_there_is_no_page_audio() -> None:
         ("Redwater as a PM analyze the risk of shipping the beta on Friday.", True),
         ("red water as PM, give me a recommendation", True),
         ("Redwater analyse the risks of shipping on Friday.", True),
-        ("Red Water compare the two plans", True),
+        ("Redwater as a PM, what are the risks?", True),
+        ("Redwater as PM analyse the plan", True),
         # talking about Red Water stays silent
         ("Red Water analysis is due Friday.", False),
         ("Red Water listing page is broken.", False),
         ("Red Water as a product is great.", False),
         ("Red Water compared to Zoom is cheaper.", False),
+        # review P20 #3: persona or verb-like nouns while talking ABOUT Red Water
+        ("Red Water as a PM tool would save us time.", False),
+        ("Red Water recap feature is late.", False),
+        ("Red Water compare view needs work.", False),
+        ("Red Water propose flow is confusing.", False),
     ],
 )
 def test_name_without_comma_before_a_request(text: str, called: bool) -> None:
     from redwater.core import strip_wake
 
     assert (strip_wake(text) is not None) is called
+
+
+@pytest.mark.parametrize(
+    "headers",
+    [{"Origin": "http://evil.example"}, {"Sec-Fetch-Site": "cross-site"}],
+)
+def test_another_site_cannot_take_over_the_page_speaker(served, headers) -> None:
+    ui, link, seg = served
+    req = urllib.request.Request(ui.url + "audio", headers=headers)
+    with pytest.raises(urllib.error.HTTPError) as err:
+        urllib.request.urlopen(req, timeout=5)
+    assert err.value.code == 403
+    own = link.connect()  # our page stays the speaker
+    assert link.send({"type": "x"}) and own.get_nowait() == {"type": "x"}
+
+
+def test_mic_frames_keep_their_order_across_threads() -> None:
+    link = BrowserAudio()
+    seg = FakeSegmenter()
+    mic = BrowserMic(link, seg)
+    chunks = [np.full(FRAME, i, dtype="<i2").tobytes() for i in range(200)]
+    for chunk in chunks:  # fed one after another, as the page now sends them
+        link.feed_mic(chunk)
+    mic.start()
+    deadline = time.monotonic() + 3
+    while len(seg.frames) < 200 and time.monotonic() < deadline:
+        time.sleep(0.01)
+    mic.stop()
+    assert [round(float(f[0]) * 32768) for f in seg.frames] == list(range(200))

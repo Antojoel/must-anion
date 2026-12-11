@@ -171,12 +171,12 @@ class BrowserMic:
 
     def feed(self, pcm: bytes) -> None:
         samples = np.frombuffer(pcm[: len(pcm) // 2 * 2], dtype="<i2").astype(np.float32) / 32768
-        with self._lock:
+        with self._lock:  # frames leave in the order they arrived (review P20 #4)
             audio = np.concatenate((self._rest, samples))
             whole = len(audio) // FRAME * FRAME
             self._rest = audio[whole:]
-        for start in range(0, whole, FRAME):
-            self._frames.put(audio[start : start + FRAME])
+            for start in range(0, whole, FRAME):
+                self._frames.put(audio[start : start + FRAME])
 
     def _worker(self) -> None:
         while not self._stop.is_set():

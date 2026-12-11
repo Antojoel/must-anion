@@ -183,7 +183,10 @@ def main(argv: list[str] | None = None) -> int:
     if args.text:
         mode = "typing only"
     elif page_audio is not None:
-        mode = "speaker mode · the web page is the mic + speaker (click 🎙 in the page)"
+        mode = (
+            "speaker mode · the web page is the mic + speaker: click 🎙 in the page "
+            "(until then: Mac speaker, no mic — only the Stop button / key S interrupt)"
+        )
     elif speaker_mode:
         mode = "listening · speaker mode (echo guard on)"
     else:

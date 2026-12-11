@@ -192,6 +192,13 @@ class WebUI:
                     ui._disconnect(client)
 
             def _audio_stream(self, audio: BrowserAudio) -> None:
+                # Another site's page could open this stream and take the speaker over from
+                # ours (review P20 #2): a same-origin EventSource sends no cross-site markers.
+                origin = self.headers.get("Origin")
+                cross = self.headers.get("Sec-Fetch-Site") == "cross-site"
+                if cross or (origin is not None and origin not in ui.allowed_origins()):
+                    self.send_error(403, "wrong origin")
+                    return
                 self.send_response(200)
                 self.send_header("Content-Type", "text/event-stream")
                 self.send_header("Cache-Control", "no-store")

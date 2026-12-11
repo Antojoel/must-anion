@@ -39,7 +39,18 @@ In speaker mode, the **web page is Red Water's mic and speaker**:
 - Answers left alone: **0 self-interruptions** (3 answers played to the end).
 - Found and fixed on the way: STT drops the comma in "Redwater as a PM analyse …", which was not
   a call; name + analyse / compare / propose / suggest / recap / "as a PM" now is.
-- Not yet measured: the ≥ 9/10 target over a longer run; stop latency on the page.
+- Not yet measured: the ≥ 9/10 target over a longer run (see below when done).
+- How "finished" and stop latency work (review P20 #5): the page does not report back. The server
+  paces the audio itself (`BrowserSink`, at most `LEAD_S` = 250 ms ahead) and treats the reply as
+  finished when its own clock says the last block has played. The recorded `stop_ms` is the time
+  to mute plus a fixed `STOP_S` (30 ms) for the page to drop its queue, not a measurement in the page.
+- Until someone clicks 🎙 (or after the page's mic is idle 2 s), replies fall back to the Mac
+  speaker with no mic listening: then only the Stop button / key S interrupt. The terminal's mode
+  line says so (review P20 #6).
+- Wake-word change found in this test (review P20 #8, belongs with ADR 0016's wake rules): name
+  + "analyse" or + "as a PM/PO/secretary" followed by a comma or a request word is a call; verb-like
+  nouns ("recap feature", "compare view") and "as a PM tool" are not (eval
+  `wake_persona_and_verb_nouns_about_red_water_are_not_calls`).
 
 ## Alternatives considered
 - macOS voice processing — macOS-only, and failed on this Mac's device setup (see table).
