@@ -16,7 +16,7 @@ _Update at the end of every work session (human or agent). Newest state on top._
 
 ## Next up
 1. Lead: rehearse with `docs/pitch.md`, then record the pitch (Loom) or give it live (D2).
-2. Lead: share the private repo with the Red Water team when asked (D3).
+2. Done: repo made public on request (D3); pitch as a 5-minute Loom via Slack (D2).
 3. Optional: P15 LLM hardening (claimed, not started; worktree exists), P18 voice follow-ups,
    E9 path guard, E10 task.py hardening, P10 Raspberry Pi (needs AnyDesk access to Must's device).
 
@@ -105,7 +105,7 @@ _Update at the end of every work session (human or agent). Newest state on top._
 ## Decided by the lead (2026-12-10, ADR 0006)
 
 - Mac only for now; Raspberry Pi deferred, code stays Pi-friendly.
-- Repo stays private.
+- Repo stays private. (Changed 2026-12-11: public, at the Red Water team's request.)
 - Product LLM: Gemini API, `gemini-3.5-flash-lite` for both personas; local small STT/TTS.
 
 ## Open questions (for the Red Water team)

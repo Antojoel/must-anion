@@ -1,3 +1,16 @@
+# Pitch: 5-minute Loom (what the Red Water team asked for)
+
+Record this one. The 10-minute script below is the long version, for Q&A material.
+
+| Time | Say | Show |
+|---|---|---|
+| 0:00–0:30 | "Red Water speaks only when called, stops when interrupted, and asks before it acts. I built it in two days as one person running a team of AI agents." | README top |
+| 0:30–1:45 | "Roles: planner and reviewer on Opus, builder and tester on Sonnet, each task in its own worktree. Shared context lives in the repo: CLAUDE.md, the board with acceptance criteria, ADRs, the handoff. `make check` (about 700 tests, 42 evals) gates every merge, and a merge needs an APPROVE from an independent reviewer. Every agent run is recorded. An overnight queue runs unattended with time and money caps." | `docs/diagram.md`, `docs/reviews/INDEX.md` |
+| 1:45–2:15 | "About 30 tasks in the worklog: roughly 15–17 hours of my time against an estimated 30–45 engineer-days." | `docs/worklog.md` |
+| 2:15–3:00 | "What surprised me: the reviewer caught Red Water approving its own proposal through the speaker. Echo on laptop speakers took five attempts; the browser's echo canceller won: 10 of 10 'Wait' stops. And the overnight run hit my Pro plan's usage limit." | ADR 0018 |
+| 3:00–4:30 | Live demo: chatter stays silent → "Redwater, add a task to book the venue" → "Go ahead" → Undo → "Redwater, explain in detail the risks of shipping on Friday" → "Wait" → Summary button | the app (`make run`, click 🎙) |
+| 4:30–5:00 | "Runs locally, about $20 of agent work at API prices on a Pro plan. `python -m redwater.doctor` sets it up on Mac, Linux or Windows; it passed `make check` on Linux too. Next: a real Pi and Windows run." | `docs/what-you-used.md` |
+
 # Pitch: about 10 minutes, then Q&A
 
 Script for the lead. Times are targets. **[Show]** marks what is on screen. Read the numbers from the

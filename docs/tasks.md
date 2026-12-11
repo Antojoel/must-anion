@@ -58,7 +58,7 @@ Every task needs acceptance criteria in the **Acceptance criteria** section at t
 |---|---|---|---|---|
 | D1 | "What you used" table | builder | done | task/D1-what-you-used (merged) |
 | D2 | Pitch / Loom recording | builder | done | task/D2-pitch-loom-recording (merged) |
-| D3 | Repo stays private; share access with the Red Water team on request | human | todo |  |
+| D3 | Repo access for the Red Water team — made public on their request (2026-12-11); audit first: no secrets/keys in history, brief not committed | human | done |  |
 
 ## Acceptance criteria
 
@@ -134,8 +134,8 @@ The overnight queue (`docs/overnight-queue.md`) carries the scope of each queued
   and a live demo of the three invariants + summary + personas. Recorded (Loom) or given live.
 
 ### D3 — Repo access
-- Repo stays private; no secrets in history (`git log -p | grep` for keys clean); access shared with
-  the Red Water team when they ask.
+- No secrets in history (`git log -p | grep` for keys clean) and the brief never committed; then
+  access as the Red Water team asks (they asked for public, 2026-12-11).
 
 ### P21 — Wake: verb forms after the name
 - "Redwater analyzes / analyses / analysing …" and "Redwater as a PM analyzes …" without a comma are
