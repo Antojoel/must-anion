@@ -6,32 +6,144 @@
     "alice: We decided to leave dark mode out of this release."
   ],
   "cases": [
-    {"id": "recall-ship-day", "request": "when do we ship the beta?",
-     "answer_any": ["friday"], "title_any": null},
-    {"id": "recall-bug-owner", "request": "who is fixing the login bug?",
-     "answer_any": ["bob"], "title_any": null},
-    {"id": "recall-notes-owner", "request": "who owns the release notes?",
-     "answer_any": ["carol"], "title_any": null},
-    {"id": "recall-dark-mode", "request": "what did we decide about dark mode?",
-     "answer_any": ["out of", "leave", "left", "not include", "not be", "exclude", "without", "skip", "drop"],
-     "title_any": null},
-    {"id": "unheard-budget", "request": "what is the budget for this release?",
-     "answer_any": ["not heard", "n't heard", "not been mentioned", "not mentioned", "n't been mentioned", "not discussed", "n't been discussed", "n't know", "not know", "no budget", "not sure", "not been said"],
-     "title_any": null},
-    {"id": "unheard-marketing", "request": "who is handling the marketing?",
-     "answer_any": ["not heard", "n't heard", "not been mentioned", "not mentioned", "n't been mentioned", "not discussed", "n't been discussed", "n't know", "not know", "no one", "nobody", "not sure", "not been said"],
-     "title_any": null},
-    {"id": "task-login-bug", "request": "create a task to fix the login bug",
-     "answer_any": null, "title_any": ["login"]},
-    {"id": "task-reminder", "request": "remind us to send the release notes",
-     "answer_any": null, "title_any": ["release notes"]},
-    {"id": "task-action-item", "request": "add an action item to book a room for the retro",
-     "answer_any": null, "title_any": ["room", "retro"]},
-    {"id": "no-task-question", "request": "are there any open tasks or bugs?",
-     "answer_any": ["login", "release notes"], "title_any": null},
-    {"id": "pm-ship-friday", "request": "should we ship on Friday with the login bug open?",
-     "answer_any": ["login", "bug"], "title_any": null},
-    {"id": "pm-compare", "request": "compare shipping on Friday with waiting one more week",
-     "answer_any": ["friday", "week"], "title_any": null}
+    {
+      "id": "recall-ship-day",
+      "request": "when do we ship the beta?",
+      "answer_any": [
+        "friday"
+      ],
+      "title_any": null
+    },
+    {
+      "id": "recall-bug-owner",
+      "request": "who is fixing the login bug?",
+      "answer_any": [
+        "bob"
+      ],
+      "title_any": null
+    },
+    {
+      "id": "recall-notes-owner",
+      "request": "who owns the release notes?",
+      "answer_any": [
+        "carol"
+      ],
+      "title_any": null
+    },
+    {
+      "id": "recall-dark-mode",
+      "request": "what did we decide about dark mode?",
+      "answer_any": [
+        "out of",
+        "leave",
+        "left",
+        "not include",
+        "not be",
+        "exclude",
+        "without",
+        "skip",
+        "drop"
+      ],
+      "title_any": null
+    },
+    {
+      "id": "unheard-budget",
+      "request": "what is the budget for this release?",
+      "answer_any": [
+        "not heard",
+        "n't heard",
+        "not been mentioned",
+        "not mentioned",
+        "n't been mentioned",
+        "not discussed",
+        "n't been discussed",
+        "n't know",
+        "not know",
+        "no budget",
+        "not sure",
+        "not been said"
+      ],
+      "title_any": null
+    },
+    {
+      "id": "unheard-marketing",
+      "request": "who is handling the marketing?",
+      "answer_any": [
+        "not heard",
+        "n't heard",
+        "not been mentioned",
+        "not mentioned",
+        "n't been mentioned",
+        "not discussed",
+        "n't been discussed",
+        "n't know",
+        "not know",
+        "no one",
+        "nobody",
+        "not sure",
+        "not been said"
+      ],
+      "title_any": null
+    },
+    {
+      "id": "task-login-bug",
+      "request": "create a task to fix the login bug",
+      "answer_any": null,
+      "title_any": [
+        "login"
+      ]
+    },
+    {
+      "id": "task-reminder",
+      "request": "remind us to send the release notes",
+      "answer_any": null,
+      "title_any": [
+        "release notes"
+      ]
+    },
+    {
+      "id": "task-action-item",
+      "request": "add an action item to book a room for the retro",
+      "answer_any": null,
+      "title_any": [
+        "room",
+        "retro"
+      ]
+    },
+    {
+      "id": "no-task-question",
+      "request": "are there any open tasks or bugs?",
+      "answer_any": [
+        "login",
+        "release notes"
+      ],
+      "title_any": null
+    },
+    {
+      "id": "pm-ship-friday",
+      "request": "should we ship on Friday with the login bug open?",
+      "answer_any": [
+        "login",
+        "bug"
+      ],
+      "title_any": null
+    },
+    {
+      "id": "pm-compare",
+      "request": "compare shipping on Friday with waiting one more week",
+      "answer_any": [
+        "friday",
+        "week"
+      ],
+      "title_any": null
+    },
+    {
+      "id": "task-book-venue",
+      "request": "add a task to book a venue",
+      "answer_any": null,
+      "title_any": [
+        "venue"
+      ]
+    }
   ]
 }

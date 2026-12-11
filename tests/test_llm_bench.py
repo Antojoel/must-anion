@@ -52,7 +52,7 @@ def test_fixture_is_consistent_with_the_task_gate():
     """A case that expects a proposal must be one the product would let through."""
     _, cases = llm_bench.load_cases(CASES)
 
-    assert len(cases) == 12 and len({c.id for c in cases}) == 12
+    assert len(cases) == 13 and len({c.id for c in cases}) == 13
     assert all(asks_for_task(c.request) for c in cases if c.title_any)
     assert sum(route(c.request).deep for c in cases) == 2
 
@@ -76,12 +76,12 @@ def test_ranks_by_correctness_then_latency_and_survives_failures(tmp_path):
     )
 
     assert [r.spec for r in results] == ["fast-good", "slow-good", "fast-bad", "missing"]
-    assert results[0].correct == 12 and results[2].correct == 1
+    assert results[0].correct == 13 and results[2].correct == 1
     assert all(m.unloaded for m in models.values())
     report = (tmp_path / "llm-latest.md").read_text()
     assert "failed: RuntimeError: model not pulled" in report
     data = json.loads((tmp_path / "llm-latest.json").read_text())
-    assert data[0]["p50_ms"] == 100 and data[0]["json_valid"] == 12
+    assert data[0]["p50_ms"] == 100 and data[0]["json_valid"] == 13
     assert data[2]["json_valid"] == 1
 
 
