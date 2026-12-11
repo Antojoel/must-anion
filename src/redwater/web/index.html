@@ -5,116 +5,176 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Red Water — meeting</title>
 <style>
+  /* Red Water — red ink in dark water. One moving thing (the pool), everything else still. */
   :root {
-    --ink: #0f1115;
-    --panel: #171a21;
-    --panel-2: #1e222b;
-    --line: #2a2f3a;
-    --text: #e8e6e3;
-    --muted: #8b909c;
-    --red: #e5484d;
-    --red-soft: rgba(229, 72, 77, 0.14);
-    --amber: #f5a524;
-    --amber-soft: rgba(245, 165, 36, 0.14);
-    --green: #46a758;
-    --green-soft: rgba(70, 167, 88, 0.14);
-    --blue: #6e9fff;
-    --radius: 12px;
-    font-family: ui-sans-serif, -apple-system, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    --night: #0b1a26;      /* deep water: page */
+    --tide: #11283a;       /* raised surfaces */
+    --shoal: #1b3a52;      /* lines, inputs */
+    --foam: #e8f0f4;       /* text */
+    --mist: #8fa7b8;       /* secondary text */
+    --ink: #e0303f;        /* Red Water itself */
+    --ink-deep: #8e1422;
+    --ink-soft: rgba(224, 48, 63, .16);
+    --kelp: #2bb39a;       /* approve / done */
+    --kelp-soft: rgba(43, 179, 154, .15);
+    --sun: #f2b441;        /* waiting for a human */
+    --sun-soft: rgba(242, 180, 65, .15);
+    --round: ui-rounded, "SF Pro Rounded", "Nunito", "Segoe UI Variable Display", system-ui, sans-serif;
+    font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif;
+    color-scheme: dark;
   }
   * { box-sizing: border-box; }
-  body { margin: 0; background: var(--ink); color: var(--text); height: 100vh; display: flex; flex-direction: column; }
-  button { font: inherit; cursor: pointer; border: 0; border-radius: 8px; }
-  button:focus-visible, input:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+  body { margin: 0; min-height: 100vh; height: 100vh; display: flex; flex-direction: column; color: var(--foam);
+         background: radial-gradient(1200px 600px at 12% -10%, #14324a 0%, transparent 60%), var(--night); }
+  button { font: inherit; cursor: pointer; border: 0; border-radius: 10px; color: inherit; }
+  button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--sun); outline-offset: 2px; }
+  kbd { font: 12px var(--round); background: var(--tide); border: 1px solid var(--shoal); border-radius: 5px; padding: 0 5px; }
 
-  /* header */
-  header { display: flex; align-items: center; gap: 16px; padding: 14px 22px; border-bottom: 1px solid var(--line); }
-  .brand { display: flex; align-items: center; gap: 10px; font-weight: 650; letter-spacing: .2px; font-size: 17px; }
-  .orb { width: 34px; height: 34px; border-radius: 50%; position: relative; background: radial-gradient(circle at 35% 35%, #ff8a8d, var(--red) 55%, #7a1d20); box-shadow: 0 0 0 0 var(--red-soft); transition: box-shadow .3s; }
-  .orb::after { content: ""; position: absolute; inset: -6px; border-radius: 50%; border: 2px solid transparent; }
-  body[data-state="speech"] .orb { box-shadow: 0 0 0 6px var(--amber-soft); }
-  body[data-state="thinking"] .orb::after { border-top-color: var(--amber); animation: spin .9s linear infinite; }
-  body[data-state="speaking"] .orb { animation: talk .6s ease-in-out infinite alternate; }
-  @keyframes spin { to { transform: rotate(360deg); } }
-  @keyframes talk { from { box-shadow: 0 0 0 2px var(--red-soft); } to { box-shadow: 0 0 0 10px var(--red-soft); } }
-  .state { font-size: 13px; padding: 5px 11px; border-radius: 999px; background: var(--panel-2); color: var(--muted); }
-  body[data-state="speaking"] .state { background: var(--red-soft); color: #ff9b9e; }
-  body[data-state="thinking"] .state { background: var(--amber-soft); color: var(--amber); }
-  body[data-state="speech"] .state { color: var(--text); }
-  .persona { font-size: 12px; color: var(--muted); }
-  .persona b { color: var(--text); font-weight: 600; }
+  /* header: quiet */
+  header { display: flex; align-items: center; gap: 14px; padding: 12px 22px; border-bottom: 1px solid var(--shoal); }
+  .brand { font: 600 18px/1 var(--round); letter-spacing: .2px; display: flex; align-items: center; gap: 9px; }
+  .brand i { width: 10px; height: 10px; border-radius: 50%; background: var(--ink); box-shadow: 0 0 12px var(--ink); }
   .spacer { flex: 1; }
-  .voice { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
-  .voice select { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 7px; padding: 5px 8px; font: inherit; font-size: 12px; }
-  .voice button { background: var(--panel-2); color: var(--text); border: 1px solid var(--line); padding: 5px 9px; font-size: 12px; }
+  .voice { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--mist); }
   .voice[hidden] { display: none; }
-  .conn { font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 6px; }
-  .conn i { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); display: inline-block; }
-  .conn.on i { background: var(--green); }
+  .voice select, .voice button { background: var(--tide); color: var(--foam); border: 1px solid var(--shoal); border-radius: 8px; padding: 5px 9px; font: inherit; font-size: 13px; }
+  .btn-pageaudio { background: var(--ink-deep); color: #fff; padding: 7px 12px; font-weight: 600; font-size: 13px; }
+  .btn-pageaudio.on { background: #145c50; }
+  .conn { font-size: 13px; color: var(--mist); display: flex; align-items: center; gap: 6px; }
+  .conn i { width: 8px; height: 8px; border-radius: 50%; background: var(--mist); }
+  .conn.on i { background: var(--kelp); }
 
-  /* layout */
-  main { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) 360px; min-height: 0; }
-  @media (max-width: 860px) { main { grid-template-columns: 1fr; } aside { border-left: 0; border-top: 1px solid var(--line); } }
+  /* three columns: presence · transcript · decisions */
+  main { flex: 1; min-height: 0; display: grid; grid-template-columns: 300px minmax(0, 1fr) 340px; }
+
+  /* ---- presence: the pool ---- */
+  .stage { border-right: 1px solid var(--shoal); padding: 28px 22px; display: flex; flex-direction: column; align-items: center; gap: 18px; }
+  .pool { --size: 200px; width: var(--size); height: var(--size); border-radius: 50%; position: relative; isolation: isolate;
+          background: radial-gradient(circle at 50% 42%, #173a55 0%, #0d2233 62%, #08141e 100%);
+          box-shadow: inset 0 10px 40px rgba(0,0,0,.55), 0 0 0 1px var(--shoal); }
+  .pool .drop { position: absolute; inset: 31%; border-radius: 47% 53% 44% 56% / 52% 45% 55% 48%;
+                background: radial-gradient(circle at 42% 38%, #f0646e 0%, var(--ink) 40%, var(--ink-deep) 85%, rgba(142,20,34,.2) 100%);
+                filter: blur(1.2px); box-shadow: 0 0 34px rgba(224,48,63,.35);
+                animation: drift 9s ease-in-out infinite; transition: inset .45s cubic-bezier(.2,.8,.2,1), opacity .3s; }
+  /* light on the water, and a second wisp of ink trailing the drop */
+  .pool::before { content: ""; position: absolute; inset: 8% 18% 55% 18%; border-radius: 50%;
+                  background: radial-gradient(ellipse at 50% 30%, rgba(180,220,240,.16), transparent 70%); z-index: 2; }
+  .pool::after { content: ""; position: absolute; inset: 40% 22% 26% 46%; border-radius: 60% 40% 55% 45%;
+                 background: radial-gradient(circle, rgba(224,48,63,.55), rgba(142,20,34,0) 70%);
+                 filter: blur(6px); animation: wisp 11s ease-in-out infinite; }
+  @keyframes wisp { 0%,100% { transform: translate(0,0) rotate(0); } 50% { transform: translate(-18%, 10%) rotate(40deg); } }
+  body[data-state="thinking"] .pool::after { animation: swirl 1.6s linear infinite; }
+  .pool .ring { position: absolute; inset: 31%; border-radius: 50%; border: 2px solid var(--ink); opacity: 0; pointer-events: none; }
+  @keyframes drift { 0%,100% { transform: rotate(0deg) scale(1); border-radius: 47% 53% 44% 56% / 52% 45% 55% 48%; }
+                     50% { transform: rotate(14deg) scale(1.04); border-radius: 55% 45% 52% 48% / 44% 56% 46% 54%; } }
+  @keyframes swirl { to { transform: rotate(360deg) scale(.92); } }
+  @keyframes spread { from { inset: 31%; opacity: .7; } to { inset: -6%; opacity: 0; } }
+  @keyframes shiver { from { inset: 31%; opacity: .35; border-color: var(--mist); } to { inset: 12%; opacity: 0; border-color: var(--mist); } }
+  @keyframes recoil { 0% { inset: 31%; } 35% { inset: 44%; } 100% { inset: 31%; } }
+  /* someone else is talking: a faint ripple, the ink holds still */
+  body[data-state="speech"] .pool .ring { animation: shiver 1.4s ease-out infinite; }
+  body[data-state="speech"] .pool .ring:nth-child(3) { animation-delay: .7s; }
+  /* thinking: the ink gathers and swirls */
+  body[data-state="thinking"] .pool .drop { inset: 35%; animation: swirl 1.6s linear infinite; }
+  /* speaking: rings spread out over the water */
+  body[data-state="speaking"] .pool .drop { inset: 27%; }
+  body[data-state="speaking"] .pool .ring { animation: spread 1.8s ease-out infinite; }
+  body[data-state="speaking"] .pool .ring:nth-child(3) { animation-delay: .6s; }
+  body[data-state="speaking"] .pool .ring:nth-child(4) { animation-delay: 1.2s; }
+  /* interrupted: the ink pulls back at once */
+  body.cut .pool .drop { animation: recoil .6s cubic-bezier(.2,.8,.2,1); }
+  body.cut .pool .ring { animation: none; opacity: 0; }
+
+  .state { font: 600 24px/1.2 var(--round); text-align: center; min-height: 29px; }
+  body[data-state="speaking"] .state { color: #ff8f97; }
+  body[data-state="thinking"] .state { color: var(--sun); }
+  .persona { font-size: 13px; color: var(--mist); text-align: center; min-height: 20px; margin-top: -10px; }
+  .persona b { color: var(--foam); font-weight: 600; }
+  .controls { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; width: 100%; margin-top: 6px; }
+  .btn-ask { grid-column: 1 / -1; background: var(--ink); color: #fff; padding: 12px; font: 600 16px var(--round); transition: background .2s, transform .1s; }
+  .btn-ask:active { transform: scale(.98); }
+  .btn-ask.armed { background: var(--sun); color: #2a1c02; }
+  .btn-quiet { background: var(--tide); border: 1px solid var(--shoal); padding: 9px; font-weight: 600; }
+  .stage .hint { font-size: 12px; color: var(--mist); text-align: center; margin: auto 0 0; }
+  .keys { display: grid; grid-template-columns: auto 1fr auto 1fr; gap: 6px 8px; align-items: center; font-size: 12px; color: var(--mist); width: 100%; margin: 0; }
+  .keys dt { justify-self: end; }
+  .keys dd { margin: 0; }
+
+  /* ---- transcript ---- */
   section.meeting { display: flex; flex-direction: column; min-height: 0; }
-  .feed { flex: 1; overflow-y: auto; padding: 18px 22px; display: flex; flex-direction: column; gap: 10px; }
-  .empty { margin: auto; text-align: center; color: var(--muted); max-width: 380px; line-height: 1.5; }
-  .empty kbd { background: var(--panel-2); border: 1px solid var(--line); border-radius: 5px; padding: 1px 6px; font-size: 12px; }
-  .line { display: flex; gap: 12px; align-items: baseline; max-width: 820px; }
-  .line .t { font-variant-numeric: tabular-nums; color: var(--muted); font-size: 11px; width: 44px; flex: none; text-align: right; }
-  .line .who { font-size: 12px; color: var(--muted); width: 74px; flex: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .line .what { line-height: 1.45; }
-  .line.called .what::after { content: "called"; font-size: 10px; text-transform: uppercase; letter-spacing: .6px; color: var(--amber); border: 1px solid var(--amber-soft); border-radius: 4px; padding: 0 5px; margin-left: 8px; vertical-align: 2px; }
-  .line.rw .who { color: #ff9b9e; font-weight: 600; }
-  .line.rw .what { background: var(--red-soft); border: 1px solid rgba(229,72,77,.25); padding: 8px 12px; border-radius: 10px; }
-  .line.rw.cut .what { opacity: .65; }
-  .line.rw.cut .what::after { content: "stopped — someone spoke"; display: block; font-size: 11px; color: var(--muted); margin-top: 4px; }
-  .line.note .what { color: var(--muted); font-size: 13px; font-style: italic; }
+  .feed { flex: 1; overflow-y: auto; padding: 22px 28px; display: flex; flex-direction: column; gap: 12px; }
+  .empty { margin: auto; max-width: 420px; color: var(--mist); text-align: center; }
+  .empty b { color: var(--foam); }
+  .line { display: grid; grid-template-columns: 42px 86px minmax(0, 66ch); gap: 12px; align-items: baseline; }
+  .line .t { font-variant-numeric: tabular-nums; color: var(--mist); font-size: 12px; text-align: right; }
+  .line .who { font-size: 13px; color: var(--mist); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .line.called .what { border-left: 2px solid var(--sun); padding-left: 10px; }
+  .line.rw .who { color: #ff8f97; font-weight: 600; }
+  .line.rw .what { background: var(--ink-soft); border: 1px solid rgba(224,48,63,.3); padding: 9px 13px; border-radius: 4px 14px 14px 14px; }
+  .line.rw.cut .what { opacity: .6; }
+  .line.rw.cut .what::after { content: "Stopped: someone spoke"; display: block; font-size: 12px; color: var(--mist); margin-top: 4px; }
+  .line.note .what { color: var(--mist); font-size: 14px; font-style: italic; }
+  .composer { display: flex; gap: 8px; padding: 14px 28px 18px; border-top: 1px solid var(--shoal); }
+  .composer input { flex: 1; background: var(--tide); border: 1px solid var(--shoal); color: var(--foam); border-radius: 10px; padding: 12px 14px; font: inherit; }
+  .btn-send { background: var(--shoal); padding: 0 18px; font-weight: 600; }
 
-  .composer { display: flex; gap: 8px; padding: 14px 22px; border-top: 1px solid var(--line); }
-  .composer input { flex: 1; background: var(--panel); border: 1px solid var(--line); color: var(--text); border-radius: 8px; padding: 11px 13px; font: inherit; }
-  .btn-pageaudio { background: #7a1f1f; color: #fff; border: 0; border-radius: 8px; padding: 6px 12px; font-weight: 600; cursor: pointer; }
-  .btn-pageaudio.on { background: #1f5f3a; }
-  .btn-summary { background: var(--panel-2); color: var(--text); border: 1px solid var(--line); padding: 0 14px; white-space: nowrap; }
-  .summary { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; font-size: 13px; line-height: 1.45; }
-  .summary h4 { margin: 8px 0 4px; font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+  /* ---- decisions ---- */
+  aside { border-left: 1px solid var(--shoal); overflow-y: auto; padding: 22px 20px; display: flex; flex-direction: column; gap: 24px; background: rgba(8, 20, 30, .45); }
+  h2 { font: 600 15px var(--round); margin: 0 0 10px; color: var(--foam); }
+  h2 .muted { font-weight: 400; }
+  .muted { color: var(--mist); font-size: 13px; }
+  .card { background: var(--tide); border: 1px solid var(--shoal); border-radius: 14px; padding: 14px; margin-bottom: 10px; }
+  .card.arrive { animation: surface .45s cubic-bezier(.2,.8,.2,1); }
+  @keyframes surface { from { transform: translateY(10px) scale(.97); opacity: 0; } }
+  .card.pending { border-color: rgba(242,180,65,.6); box-shadow: 0 0 0 4px var(--sun-soft); }
+  .card .label { font-size: 12px; color: var(--mist); margin-bottom: 4px; }
+  .card .sum { font-weight: 600; margin-bottom: 12px; line-height: 1.35; }
+  .card .row { display: flex; gap: 8px; }
+  .approve { background: var(--kelp); color: #04201b; padding: 9px 14px; font-weight: 700; flex: 1; }
+  .reject { background: transparent; border: 1px solid var(--shoal); padding: 9px 14px; }
+  .undo { background: transparent; color: var(--kelp); padding: 4px 0; font-weight: 600; }
+  .card.executed { border-color: rgba(43,179,154,.45); }
+  .card.rejected, .card.undone { opacity: .55; }
+  .card.rejected .sum, .card.undone .sum { text-decoration: line-through; margin-bottom: 0; }
+  .tasks { margin: 0; padding-left: 18px; line-height: 1.8; }
+  .summary { background: var(--tide); border: 1px solid var(--shoal); border-radius: 14px; padding: 12px 14px; font-size: 14px; }
+  .summary h4 { margin: 8px 0 4px; font: 600 13px var(--round); color: var(--mist); }
   .summary p { margin: 0 0 6px; }
   .summary ul { margin: 0; padding-left: 18px; }
   #summarybox[hidden] { display: none; }
-  .btn-ask { background: var(--red); color: white; padding: 0 16px; font-weight: 600; white-space: nowrap; }
-  .btn-ask.armed { background: var(--amber); color: #1a1205; }
-  .btn-send { background: var(--panel-2); color: var(--text); padding: 0 14px; border: 1px solid var(--line); }
-
-  /* side */
-  aside { border-left: 1px solid var(--line); overflow-y: auto; padding: 18px; display: flex; flex-direction: column; gap: 22px; background: #12141a; }
-  h2 { font-size: 11px; text-transform: uppercase; letter-spacing: 1px; color: var(--muted); margin: 0 0 10px; font-weight: 600; }
-  .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px; margin-bottom: 10px; }
-  .card.pending { border-color: rgba(245,165,36,.45); box-shadow: 0 0 0 3px var(--amber-soft); }
-  .card .label { font-size: 11px; color: var(--muted); margin-bottom: 4px; }
-  .card .sum { font-weight: 550; margin-bottom: 12px; line-height: 1.35; }
-  .card .row { display: flex; gap: 8px; }
-  .approve { background: var(--green); color: white; padding: 8px 14px; font-weight: 600; flex: 1; }
-  .reject { background: var(--panel-2); color: var(--text); padding: 8px 14px; border: 1px solid var(--line); }
-  .undo { background: transparent; color: var(--blue); padding: 4px 0; }
-  .card.executed { border-color: rgba(70,167,88,.35); }
-  .card.rejected, .card.undone { opacity: .55; }
-  .card.rejected .sum, .card.undone .sum { text-decoration: line-through; margin-bottom: 0; }
-  .muted { color: var(--muted); font-size: 13px; }
-  .tasks { margin: 0; padding-left: 18px; line-height: 1.7; }
   .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-  .tile { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
-  .tile .v { font-size: 20px; font-weight: 650; font-variant-numeric: tabular-nums; }
-  .tile .k { font-size: 11px; color: var(--muted); margin-top: 2px; }
-  .hint { font-size: 11px; color: var(--muted); line-height: 1.6; }
-  .hint kbd { background: var(--panel-2); border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; }
-  .toast { position: fixed; bottom: 84px; left: 50%; transform: translateX(-50%); background: var(--panel-2); border: 1px solid var(--line); padding: 8px 14px; border-radius: 8px; font-size: 13px; opacity: 0; transition: opacity .25s; pointer-events: none; }
-  .toast.show { opacity: 1; }
+  .tile { background: var(--tide); border: 1px solid var(--shoal); border-radius: 12px; padding: 10px 12px; }
+  .tile .v { font: 600 22px var(--round); font-variant-numeric: tabular-nums; }
+  .tile .k { font-size: 12px; color: var(--mist); }
+  .hint { font-size: 12px; color: var(--mist); }
+  .toast { position: fixed; bottom: 90px; left: 50%; transform: translate(-50%, 8px); background: var(--tide); border: 1px solid var(--shoal); padding: 9px 15px; border-radius: 10px; font-size: 14px; opacity: 0; transition: opacity .25s, transform .25s; pointer-events: none; }
+  .toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+  @media (max-width: 1100px) { main { grid-template-columns: 240px minmax(0, 1fr); } aside { grid-column: 1 / -1; border-left: 0; border-top: 1px solid var(--shoal); } .pool { --size: 160px; } }
+  @media (max-width: 720px) {
+    body { height: auto; }
+    main { grid-template-columns: 1fr; }
+    .stage { border-right: 0; border-bottom: 1px solid var(--shoal); flex-direction: row; flex-wrap: wrap; justify-content: center; padding: 16px; }
+    .pool { --size: 110px; }
+    .stage .hint, .keys { display: none; }
+    aside { order: 1; }                 /* approvals right under the controls on a phone */
+    section.meeting { order: 2; }
+    .toast { top: 12px; bottom: auto; }
+    .feed { min-height: 50vh; padding: 16px; }
+    .line { grid-template-columns: 34px minmax(0, 1fr); }
+    .line .who { grid-column: 2; }
+    .line .what { grid-column: 2; }
+    .composer { padding: 12px 16px; }
+    header { flex-wrap: wrap; padding: 10px 16px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition: none !important; }
+  }
 </style>
 </head>
 <body data-state="idle">
 <header>
-  <div class="brand"><div class="orb" aria-hidden="true"></div>Red Water</div>
-  <span class="state" id="state" role="status" aria-live="polite">Listening</span>
-  <span class="persona" id="persona"></span>
+  <div class="brand"><i aria-hidden="true"></i>Red Water</div>
   <span class="spacer"></span>
   <span class="voice" id="voicebox" hidden>
     <label for="engine">Voice</label>
@@ -128,31 +188,45 @@
 </header>
 
 <main>
+  <section class="stage" aria-label="Red Water">
+    <div class="pool" aria-hidden="true"><div class="drop"></div><span class="ring"></span><span class="ring"></span><span class="ring"></span></div>
+    <div class="state" id="state" role="status" aria-live="polite">Listening</div>
+    <div class="persona" id="persona"></div>
+    <div class="controls">
+      <button type="button" class="btn-ask" id="ask" title="Your next line goes to Red Water">Ask Red Water</button>
+      <button type="button" class="btn-quiet" id="stop" title="Stop Red Water talking now (key: S)">■ Stop</button>
+      <button type="button" class="btn-quiet" id="summarise" title="Red Water summarises the meeting (key: M)">Summary</button>
+    </div>
+    <p class="hint">Say “Red Water, …” to call it. Talk over it to stop it.</p>
+    <dl class="keys" aria-label="Keyboard keys (when not typing)">
+      <dt><kbd>A</kbd></dt><dd>approve</dd><dt><kbd>S</kbd></dt><dd>stop</dd>
+      <dt><kbd>R</kbd></dt><dd>reject</dd><dt><kbd>M</kbd></dt><dd>summary</dd>
+      <dt><kbd>U</kbd></dt><dd>undo</dd><dt><kbd>/</kbd></dt><dd>type</dd>
+    </dl>
+  </section>
+
   <section class="meeting" aria-label="Meeting transcript">
     <div class="feed" id="feed" aria-live="polite">
       <div class="empty" id="empty">
-        <p><b>Red Water is in the meeting.</b><br>It stays silent until someone says
-        “<b>Red Water, …</b>” or presses <b>Ask Red Water</b>.</p>
-        <p>Talk over it and it stops. Actions wait for your approval.</p>
+        <p><b>Red Water is in the meeting, and quiet.</b><br>It answers only when someone says
+        “Red Water, …” or presses Ask Red Water.</p>
+        <p>Talk over it and it stops. Anything it wants to do waits for your approval.</p>
       </div>
     </div>
     <form class="composer" id="composer" autocomplete="off">
-      <button type="button" class="btn-ask" id="ask" title="Your next line goes to Red Water">Ask Red Water</button>
-      <input id="say" placeholder="Type to the meeting…  (start with “Red Water, …” to call it)" aria-label="Say something to the meeting">
+      <input id="say" placeholder="Type to the meeting. Start with “Red Water, …” to call it" aria-label="Say something to the meeting">
       <button type="submit" class="btn-send">Send</button>
-      <button type="button" class="btn-summary" id="stop" title="Stop Red Water talking now (key: S)">■ Stop</button>
-      <button type="button" class="btn-summary" id="summarise" title="Red Water summarises the meeting (key: M)">Summary</button>
     </form>
   </section>
 
   <aside>
+    <div>
+      <h2>Needs your approval</h2>
+      <div id="pending"><p class="muted">Nothing waiting. Red Water asks before it acts.</p></div>
+    </div>
     <div id="summarybox" hidden>
       <h2>Meeting summary</h2>
       <div class="summary" id="summary"></div>
-    </div>
-    <div>
-      <h2>Needs approval</h2>
-      <div id="pending"><p class="muted">Nothing waiting. Red Water asks before it acts.</p></div>
     </div>
     <div>
       <h2>Actions</h2>
@@ -173,7 +247,6 @@
       </div>
       <p class="hint" id="m-last"></p>
     </div>
-    <p class="hint">Keys (when not typing): <kbd>A</kbd> approve · <kbd>R</kbd> reject · <kbd>U</kbd> undo · <kbd>S</kbd> stop · <kbd>M</kbd> summary · <kbd>/</kbd> type</p>
   </aside>
 </main>
 <div class="toast" id="toast" role="status"></div>
@@ -230,6 +303,8 @@ function toast(text) {
   clearTimeout(toast.timer); toast.timer = setTimeout(() => el.classList.remove("show"), 2200);
 }
 
+const seenCards = new Set();
+function arrive(card, key) { if (!seenCards.has(key)) { seenCards.add(key); card.classList.add("arrive"); } }
 function renderActions() {
   const pending = [...actions.values()].filter(a => a.status === "pending");
   const done = [...actions.values()].filter(a => a.status !== "pending").reverse();
@@ -242,7 +317,7 @@ function renderActions() {
     const row = el("div", "row");
     const ok = el("button", "approve", "Approve"); ok.onclick = () => send({ cmd: "approve", id: a.id });
     const no = el("button", "reject", "Reject"); no.onclick = () => send({ cmd: "reject", id: a.id });
-    row.append(ok, no); card.append(row); P.append(card);
+    row.append(ok, no); card.append(row); arrive(card, `p${a.id}`); P.append(card);
   }
   if (!done.length) H.innerHTML = '<p class="muted">None yet.</p>';
   for (const a of done) {
@@ -252,6 +327,7 @@ function renderActions() {
       const u = el("button", "undo", "↩ Undo"); u.onclick = () => send({ cmd: "undo", id: a.id });
       card.append(u);
     }
+    arrive(card, `${a.status}${a.id}`);
     H.append(card);
   }
 }
@@ -324,6 +400,8 @@ function handle(msg) {
       break;
     case "stopped":
       lastRw?.classList.add("cut");
+      document.body.classList.add("cut");  // the ink pulls back (the pool shows the interruption)
+      clearTimeout(handle.cut); handle.cut = setTimeout(() => document.body.classList.remove("cut"), 650);
       break;
     case "speech":
       if (document.body.dataset.state === "idle") { setState("speech"); clearTimeout(handle.sp); handle.sp = setTimeout(() => { if (document.body.dataset.state === "speech") setState("idle"); }, 1500); }
