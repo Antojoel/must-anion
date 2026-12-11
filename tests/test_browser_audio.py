@@ -304,3 +304,24 @@ def test_without_speaker_mode_there_is_no_page_audio() -> None:
     finally:
         ui.stop()
         app.close(timeout=5)
+
+
+@pytest.mark.parametrize(
+    "text, called",
+    [
+        # live test 2026-12-11: STT drops the comma after the name
+        ("Redwater as a PM analyze the risk of shipping the beta on Friday.", True),
+        ("red water as PM, give me a recommendation", True),
+        ("Redwater analyse the risks of shipping on Friday.", True),
+        ("Red Water compare the two plans", True),
+        # talking about Red Water stays silent
+        ("Red Water analysis is due Friday.", False),
+        ("Red Water listing page is broken.", False),
+        ("Red Water as a product is great.", False),
+        ("Red Water compared to Zoom is cheaper.", False),
+    ],
+)
+def test_name_without_comma_before_a_request(text: str, called: bool) -> None:
+    from redwater.core import strip_wake
+
+    assert (strip_wake(text) is not None) is called

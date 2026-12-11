@@ -109,7 +109,10 @@ _REQUEST_WORDS = (
     # question words and clear imperatives; modals only as "can you / could you / ..."
     r"what|what's|how|why|when|who|where|which|please|"
     r"(?:can|could|would|will)\s+you|"
-    r"give|tell|create|add|summari[sz]e|remind|explain|draft|send"
+    r"give|tell|create|add|summari[sz]e|remind|explain|draft|send|"
+    # STT often drops the comma after the name (live test 2026-12-11): "Redwater as a PM analyse"
+    r"analy[sz]e|compare|propose|suggest|recap|"
+    r"as\s+(?:the\s+|a\s+|an\s+|our\s+)?(?:pm|po|p\.m\.|secretary|product\s+(?:manager|owner))"
 )
 # Speech-to-text hears "add a task to" as "had / at a task to" (live test 2026-12-10). Only before
 # a task-like noun and "to / for", so "Red Water had a bug" or "Red Water at lunch" stay silent.

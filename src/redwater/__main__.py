@@ -144,7 +144,10 @@ def main(argv: list[str] | None = None) -> int:
             guard = EchoGuard(ratio=ratio_from_env())
             app.enable_speaker_mode(guard)
             tts.on_block = guard.note_playback
-            gate = guard.allows
+            # With the page as mic, the browser has already removed the echo: the loudness gate
+            # would compare a cleaned mic with the raw playback and block real people (live
+            # test 2026-12-11). Only the own-voice transcript filter stays as a second layer.
+            gate = None if page_audio is not None else guard.allows
         segmenter = Segmenter(SileroVAD(), stt, app.submit, background_stt=True, gate=gate)
         if page_audio is not None:
             from redwater.browser_audio import BrowserMic
