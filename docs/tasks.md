@@ -42,6 +42,7 @@ Every task needs acceptance criteria in the **Acceptance criteria** section at t
 | P14 | Local LLM as primary (lead's decision): fastest good small model on Ollama, measured on Red Water's prompts; Gemini as fallback when the local model fails or is missing | builder | done | task/P14-local-llm-as (merged) |
 | P15 | LLM: the Secretary prompt says it CAN propose tasks (approval needed) — live 2026-12-10 qwen3.5:4b answered 'I can't add tasks; I only take notes'; add an llm_cases.json case (rest split to P22) | builder | done | task/P15-llm-hardening-review (merged) |
 | P22 | LLM hardening (review P14), split from P15: tests that prose / title-on-non-task never produce an action under lenient parsing; one shared time budget for local+fallback; detect no-schema models at warm-up; FallbackLLM.calls for metrics; privacy notes in .env.example (fallback sends transcript to Google; OLLAMA_HOST over plain HTTP) | | todo | |
+| P23 | Any device: `python -m redwater.doctor` checks the machine (OS, CPU, RAM, NVIDIA/Apple GPU, Ollama, mic/speaker), suggests the right model/STT/voice and applies them (.env, ollama pull); NVIDIA CUDA for speech-to-text; Windows-safe check/agent scripts; install steps for Windows/Linux/Mac without make; tests on Linux (Docker) | | todo | |
 | P16 | Default local model qwen3.5:4b (make llm: 11/12, p50 865 ms vs 2b 9/12, 472 ms; 0.8b 8/12) | builder | done | task/P16-default-local-model (merged) |
 | P17 | Kokoro-82M voice (kokoro-onnx, no torch) as default TTS, Piper kept; engine + voice switchable live from the web UI; measured first-audio latency | builder | done | task/P17-kokoro-82m-voice (merged) |
 | P18 | Voice follow-ups (review P17): checksum + .part cleanup for the Kokoro download, startup Piper-fallback test, measured Piper latency in ADR 0014; share `models/` across task worktrees (each new worktree re-downloaded Kokoro, live 2026-12-10) | | todo | |
@@ -90,6 +91,17 @@ The overnight queue (`docs/overnight-queue.md`) carries the scope of each queued
 - The Secretary prompt says it can propose tasks (they need approval) and must not refuse a task
   request; an `evals/llm_cases.json` case "add a task to book a venue" expects a `create_task`
   proposal; a unit test checks the prompt says so. `make llm` still ranks `qwen3.5:4b` ≥ 11/12.
+
+### P23 — Any device: check, suggest, apply
+- `uv run python -m redwater.doctor` prints what it found (OS, arch, CPU cores, RAM, GPU, Ollama
+  and its models, audio devices) and a suggestion per setting with the reason; `--apply` writes only
+  the suggested non-secret keys to `.env` (keeps the rest, never touches keys) and pulls the model if
+  Ollama is there; it never installs system software itself — it prints the command per OS.
+- Speech-to-text uses CUDA when an NVIDIA GPU is usable, else CPU; the Mac path is unchanged.
+- `scripts/check.py` and `scripts/agent.py` run on Windows (no `os.killpg` there).
+- README: install on macOS / Linux / Windows, with and without `make`.
+- Tests for detection rules (fake machine profiles) and `.env` merging; `make check` passes on
+  macOS and in a Linux container.
 
 ### P22 — LLM hardening (split from P15)
 - The items listed in the row, each with a test. `make check` passes.
