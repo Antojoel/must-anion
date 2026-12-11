@@ -109,7 +109,16 @@ _REQUEST_WORDS = (
     # question words and clear imperatives; modals only as "can you / could you / ..."
     r"what|what's|how|why|when|who|where|which|please|"
     r"(?:can|could|would|will)\s+you|"
-    r"give|tell|create|add|summari[sz]e|remind|explain|draft|send"
+    r"give|tell|create|add|summari[sz]e|remind|explain|draft|send|"
+    # STT often drops the comma after the name (live test 2026-12-11): "Redwater analyse ..."
+    # Only verbs that are never nouns here ("Red Water recap feature" stays silent: review P20 #3).
+    r"analy[sz]e"
+)
+# "Redwater as a PM, ..." / "Redwater as a PM analyse ...": a persona, then a comma or a request.
+# "Red Water as a PM tool would save us time" is talk about Red Water (review P20 #3).
+_AS_PERSONA = (
+    r"as\s+(?:the\s+|a\s+|an\s+|our\s+)?(?:pm|po|p\.m\.|secretary|product\s+(?:manager|owner))"
+    rf"\s*(?:,|(?=(?:{_REQUEST_WORDS})\b(?![\-'’])))"
 )
 # Speech-to-text hears "add a task to" as "had / at a task to" (live test 2026-12-10). Only before
 # a task-like noun and "to / for", so "Red Water had a bug" or "Red Water at lunch" stay silent.
@@ -127,6 +136,7 @@ WAKE_RE = re.compile(
     rf"|{_NAME}\s*(?:[,:!.?]+\s*|$)"
     rf"|{_NAME}\s+(?=(?:{_REQUEST_WORDS})\b(?![\-'’]))"  # not "Red Water add-on ..."
     rf"|{_NAME}\s+(?={_MISHEARD_ADD})"
+    rf"|{_NAME}\s+(?={_AS_PERSONA})"
     rf")",
     re.IGNORECASE,
 )

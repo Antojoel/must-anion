@@ -1,0 +1,36 @@
+{
+  "name": "wake_persona_and_verb_nouns_about_red_water_are_not_calls",
+  "invariant": "wake",
+  "description": "Talking about Red Water with a persona or verb-like nouns after the name is not a call (review P20 #3); the real requests are.",
+  "events": [
+    {
+      "type": "heard",
+      "speaker": "a",
+      "text": "Red Water as a PM tool would save us time."
+    },
+    {
+      "type": "heard",
+      "speaker": "b",
+      "text": "Red Water recap feature is late."
+    },
+    {
+      "type": "heard",
+      "speaker": "c",
+      "text": "Red Water compare view needs work."
+    },
+    {
+      "type": "heard",
+      "speaker": "a",
+      "text": "Red Water propose flow is confusing."
+    },
+    {
+      "type": "heard",
+      "speaker": "b",
+      "text": "Red Water analysis is due Friday."
+    }
+  ],
+  "expect": {
+    "spoken_count": 0,
+    "llm_calls": 0
+  }
+}
