@@ -43,6 +43,7 @@ Every task needs acceptance criteria in the **Acceptance criteria** section at t
 | P15 | LLM: the Secretary prompt says it CAN propose tasks (approval needed) — live 2026-12-10 qwen3.5:4b answered 'I can't add tasks; I only take notes'; add an llm_cases.json case (rest split to P22) | builder | done | task/P15-llm-hardening-review (merged) |
 | P22 | LLM hardening (review P14), split from P15: tests that prose / title-on-non-task never produce an action under lenient parsing; one shared time budget for local+fallback; detect no-schema models at warm-up; FallbackLLM.calls for metrics; privacy notes in .env.example (fallback sends transcript to Google; OLLAMA_HOST over plain HTTP) | | todo | |
 | P23 | Any device: `python -m redwater.doctor` checks the machine (OS, CPU, RAM, NVIDIA/Apple GPU, Ollama, mic/speaker), suggests the right model/STT/voice and applies them (.env, ollama pull); NVIDIA CUDA for speech-to-text; Windows-safe check/agent scripts; install steps for Windows/Linux/Mac without make; tests on Linux (Docker) | builder | review | task/P23-any-device-python |
+| P24 | Web UI redesign: a 'presence' orb (red ink in dark water) whose motion shows the state (listening / someone talking / thinking / speaking / interrupted), three-column layout (orb + controls, transcript, approvals + measurements), animated approval cards; system fonts, offline, reduced-motion respected, mobile layout | | todo | |
 | P16 | Default local model qwen3.5:4b (make llm: 11/12, p50 865 ms vs 2b 9/12, 472 ms; 0.8b 8/12) | builder | done | task/P16-default-local-model (merged) |
 | P17 | Kokoro-82M voice (kokoro-onnx, no torch) as default TTS, Piper kept; engine + voice switchable live from the web UI; measured first-audio latency | builder | done | task/P17-kokoro-82m-voice (merged) |
 | P18 | Voice follow-ups (review P17): checksum + .part cleanup for the Kokoro download, startup Piper-fallback test, measured Piper latency in ADR 0014; share `models/` across task worktrees (each new worktree re-downloaded Kokoro, live 2026-12-10) | | todo | |
@@ -91,6 +92,12 @@ The overnight queue (`docs/overnight-queue.md`) carries the scope of each queued
 - The Secretary prompt says it can propose tasks (they need approval) and must not refuse a task
   request; an `evals/llm_cases.json` case "add a task to book a venue" expects a `create_task`
   proposal; a unit test checks the prompt says so. `make llm` still ranks `qwen3.5:4b` ≥ 11/12.
+
+### P24 — Web UI redesign
+- Same page, same element ids and commands (every existing test passes); no external fonts or scripts.
+- The orb shows each state distinctly; an interruption is visible as it happens; motion is off
+  under `prefers-reduced-motion`; keyboard focus visible; usable at 375 px wide.
+- Approve / Reject / Undo, Ask, Stop, Summary, voice and page-audio controls all still work (live check).
 
 ### P23 — Any device: check, suggest, apply
 - `uv run python -m redwater.doctor` prints what it found (OS, arch, CPU cores, RAM, GPU, Ollama
