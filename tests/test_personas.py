@@ -71,3 +71,11 @@ def test_personas_differ_in_prompt_and_depth():
     assert "one or two short sentences" in SECRETARY.system_prompt
     assert "recommendation" in PM.system_prompt
     assert "at most six sentences" in PM.system_prompt
+
+
+def test_secretary_is_told_it_can_create_tasks() -> None:
+    # Live 2026-12-10: the local model refused "add a task" as "I only take notes" (P15).
+    from redwater.personas import SECRETARY
+
+    prompt = SECRETARY.system_prompt
+    assert "CAN create tasks" in prompt and "never refuse" in prompt
