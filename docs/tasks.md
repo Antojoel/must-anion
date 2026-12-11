@@ -52,7 +52,7 @@ Every task needs acceptance criteria in the **Acceptance criteria** section at t
 | ID | Task | Owner | Status | Branch |
 |---|---|---|---|---|
 | D1 | "What you used" table | builder | done | task/D1-what-you-used (merged) |
-| D2 | Pitch / Loom recording | builder | doing | task/D2-pitch-loom-recording |
+| D2 | Pitch / Loom recording | builder | review | task/D2-pitch-loom-recording |
 | D3 | Repo stays private; share access with the Red Water team on request | human | todo |  |
 
 ## Acceptance criteria
