@@ -20,6 +20,16 @@ from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 
+
+def kill_tree(pid: int) -> None:
+    """Kill a process and everything it started (P23: Windows has no process groups/killpg)."""
+    if sys.platform == "win32":
+        subprocess.run(["taskkill", "/F", "/T", "/PID", str(pid)], capture_output=True, check=False)
+        return
+    with contextlib.suppress(ProcessLookupError):
+        os.killpg(pid, signal.SIGKILL)
+
+
 ROOT = Path(__file__).resolve().parents[1]
 REPORT_DIR = ROOT / "reports"
 DEFAULT_STEP_TIMEOUT_S = 300  # a hanging step fails instead of hanging the gate (review E4 #1)
@@ -117,8 +127,7 @@ def run_step(step: Step, cwd: Path, timeout_s: float | None = None) -> StepResul
             try:
                 stdout, stderr = proc.communicate(timeout=timeout_s)
             except subprocess.TimeoutExpired:
-                with contextlib.suppress(ProcessLookupError):
-                    os.killpg(proc.pid, signal.SIGKILL)
+                kill_tree(proc.pid)
                 stdout, stderr = proc.communicate()
                 raise subprocess.TimeoutExpired(cmd, timeout_s, stdout, stderr) from None
             passed = proc.returncode == 0

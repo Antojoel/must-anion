@@ -71,14 +71,24 @@ DEFAULT_STT_MODEL = "small.en"  # chosen by measurement on real voice (see ADR 0
 
 
 def default_device() -> str:
-    """Apple GPU (mps) on Apple Silicon Macs, CPU everywhere else (Raspberry Pi, Linux, Intel)."""
+    """NVIDIA GPU (cuda) when faster-whisper can use one (Linux/Windows), Apple GPU (mps) on Apple
+    Silicon Macs, CPU everywhere else (Raspberry Pi, Intel). `REDWATER_STT_DEVICE` overrides."""
     import platform
     import sys
 
     env = os.environ.get("REDWATER_STT_DEVICE")
     if env:
         return env
-    return "mps" if sys.platform == "darwin" and platform.machine() == "arm64" else "cpu"
+    if sys.platform == "darwin":
+        return "mps" if platform.machine() == "arm64" else "cpu"
+    try:
+        import ctranslate2
+
+        if ctranslate2.get_cuda_device_count() > 0:
+            return "cuda"
+    except Exception:  # no CUDA build or driver: CPU
+        pass
+    return "cpu"
 
 
 class WhisperTranscriber:
