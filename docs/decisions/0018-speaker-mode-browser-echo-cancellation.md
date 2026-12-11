@@ -39,7 +39,14 @@ In speaker mode, the **web page is Red Water's mic and speaker**:
 - Answers left alone: **0 self-interruptions** (3 answers played to the end).
 - Found and fixed on the way: STT drops the comma in "Redwater as a PM analyse …", which was not
   a call; name + analyse / compare / propose / suggest / recap / "as a PM" now is.
-- Not yet measured: the ≥ 9/10 target over a longer run (see below when done).
+- **Acceptance run** (session `20261211-112041`, same setup, after the review fixes):
+  - **"Wait" stopped it 10 / 10** valid tries (target ≥ 9/10). Two more tries did not count:
+    the lead spoke before any audio played, so the reply was dropped unspoken (the existing
+    "don't talk over a human who is talking" rule), not a barge-in.
+  - **0 self-interruptions in 5** untouched answers (up to ~20 s each; target ≤ 1 in 10 — 5 run).
+  - Seen on the way: STT often drops commas and garbles "analyse" ("analyzes", "unless"), so some
+    "Redwater as a PM …" requests were not calls. "Redwater, explain …" was always understood.
+    Follow-up: accept verb forms ("analyzes") after the name.
 - How "finished" and stop latency work (review P20 #5): the page does not report back. The server
   paces the audio itself (`BrowserSink`, at most `LEAD_S` = 250 ms ahead) and treats the reply as
   finished when its own clock says the last block has played. The recorded `stop_ms` is the time
